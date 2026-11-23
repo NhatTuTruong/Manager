@@ -1,0 +1,265 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\CommissionStatus;
+use App\Models\AdCost;
+use App\Models\AppSetting;
+use App\Models\Commission;
+use App\Models\Payment;
+use App\Models\Store;
+use App\Support\Money;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+class StoreMetricsService
+{
+    /**
+     * @return array{
+     *     commissions_usd: float,
+     *     pending_usd: float,
+     *     approved_usd: float,
+     *     paid_commissions_usd: float,
+     *     payments_usd: float,
+     *     unpaid_usd: float,
+     *     ads_usd: float,
+     *     clicks: int,
+     *     impressions: int,
+     *     conversions: int,
+     *     estimated_profit: float,
+     *     actual_profit: float,
+     *     estimated_roi: float|null,
+     *     actual_roi: float|null,
+     *     avg_cpc: float|null
+     * }
+     */
+    public function forStore(Store $store, ?Carbon $from = null, ?Carbon $to = null): array
+    {
+        $commissionQuery = $store->commissions();
+        $paymentQuery = $store->payments();
+        $adQuery = $store->adCosts();
+
+        if ($from) {
+            $commissionQuery->whereDate('occurred_on', '>=', $from);
+            $paymentQuery->whereDate('paid_on', '>=', $from);
+            $adQuery->whereDate('period_date', '>=', $from);
+        }
+
+        if ($to) {
+            $commissionQuery->whereDate('occurred_on', '<=', $to);
+            $paymentQuery->whereDate('paid_on', '<=', $to);
+            $adQuery->whereDate('period_date', '<=', $to);
+        }
+
+        $commissions = (clone $commissionQuery)
+            ->where('status', '!=', CommissionStatus::Rejected)
+            ->sum('amount_usd');
+
+        $pending = (clone $commissionQuery)
+            ->where('status', CommissionStatus::Pending)
+            ->sum('amount_usd');
+
+        $approved = (clone $commissionQuery)
+            ->whereIn('status', [CommissionStatus::Approved, CommissionStatus::Processing])
+            ->sum('amount_usd');
+
+        $paidCommissions = (clone $commissionQuery)
+            ->where('status', CommissionStatus::Paid)
+            ->sum('amount_usd');
+
+        $payments = (clone $paymentQuery)->sum('amount_usd');
+        $ads = (float) (clone $adQuery)->sum('cost_usd');
+        $clicks = (int) (clone $adQuery)->sum('clicks');
+        $impressions = (int) (clone $adQuery)->sum('impressions');
+        $conversions = (int) (clone $adQuery)->sum('conversions');
+
+        $estimatedProfit = (float) $commissions - $ads;
+        $actualProfit = (float) $payments - $ads;
+
+        return [
+            'commissions_usd' => (float) $commissions,
+            'pending_usd' => (float) $pending,
+            'approved_usd' => (float) $approved,
+            'paid_commissions_usd' => (float) $paidCommissions,
+            'payments_usd' => (float) $payments,
+            'unpaid_usd' => round((float) $commissions - (float) $payments, 2),
+            'ads_usd' => $ads,
+            'clicks' => $clicks,
+            'impressions' => $impressions,
+            'conversions' => $conversions,
+            'estimated_profit' => round($estimatedProfit, 2),
+            'actual_profit' => round($actualProfit, 2),
+            'estimated_roi' => $ads > 0 ? round(($estimatedProfit / $ads) * 100, 2) : null,
+            'actual_roi' => $ads > 0 ? round(($actualProfit / $ads) * 100, 2) : null,
+            'avg_cpc' => $clicks > 0 && $ads > 0 ? round($ads / $clicks, 4) : null,
+        ];
+    }
+
+    /**
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function forAllStores(?Carbon $from = null, ?Carbon $to = null): Collection
+    {
+        return Store::query()
+            ->with('network')
+            ->orderBy('name')
+            ->get()
+            ->map(function (Store $store) use ($from, $to) {
+                return [
+                    'store' => $store,
+                    ...$this->forStore($store, $from, $to),
+                ];
+            });
+    }
+
+    /**
+     * @return array<string, array{commissions: float, ads: float, payments: float, profit: float}>
+     */
+    public function monthlyTrend(int $months = 8): array
+    {
+        $start = now()->startOfMonth()->subMonths($months - 1);
+        $keys = collect(range(0, $months - 1))
+            ->mapWithKeys(function (int $i) use ($start) {
+                $month = $start->copy()->addMonths($i)->format('Y-m');
+
+                return [$month => [
+                    'commissions' => 0.0,
+                    'ads' => 0.0,
+                    'payments' => 0.0,
+                    'profit' => 0.0,
+                ]];
+            })
+            ->all();
+
+        $commissions = Commission::query()
+            ->select('period_month', DB::raw('SUM(amount_usd) as total'))
+            ->where('status', '!=', CommissionStatus::Rejected)
+            ->where('occurred_on', '>=', $start)
+            ->groupBy('period_month')
+            ->pluck('total', 'period_month');
+
+        $ads = AdCost::query()
+            ->select('period_month', DB::raw('SUM(cost_usd) as total'))
+            ->where('period_date', '>=', $start)
+            ->groupBy('period_month')
+            ->pluck('total', 'period_month');
+
+        $payments = Payment::query()
+            ->where('paid_on', '>=', $start)
+            ->get(['paid_on', 'amount_usd'])
+            ->groupBy(fn (Payment $payment) => $payment->paid_on->format('Y-m'))
+            ->map(fn ($rows) => (float) $rows->sum('amount_usd'));
+
+        foreach ($keys as $month => $row) {
+            $keys[$month]['commissions'] = (float) ($commissions[$month] ?? 0);
+            $keys[$month]['ads'] = (float) ($ads[$month] ?? 0);
+            $keys[$month]['payments'] = (float) ($payments[$month] ?? 0);
+            $keys[$month]['profit'] = $keys[$month]['commissions'] - $keys[$month]['ads'];
+        }
+
+        return $keys;
+    }
+
+    /**
+     * @return array{
+     *     stores: int,
+     *     active_stores: int,
+     *     ads_stores: int,
+     *     commissions: float,
+     *     paid: float,
+     *     unpaid: float,
+     *     ads: float,
+     *     estimated_profit: float
+     * }
+     */
+    public function dashboardTotals(): array
+    {
+        $commissions = (float) Commission::query()
+            ->where('status', '!=', CommissionStatus::Rejected)
+            ->sum('amount_usd');
+        $paid = (float) Payment::query()->sum('amount_usd');
+        $ads = (float) AdCost::query()->sum('cost_usd');
+
+        return [
+            'stores' => Store::query()->count(),
+            'active_stores' => Store::query()->where('status', 'active')->count(),
+            'ads_stores' => Store::query()->where('has_running_ads', true)->count(),
+            'commissions' => $commissions,
+            'paid' => $paid,
+            'unpaid' => round($commissions - $paid, 2),
+            'ads' => $ads,
+            'estimated_profit' => round($commissions - $ads, 2),
+        ];
+    }
+
+    /**
+     * @return array<int, array{type: string, color: string, title: string, store: Store}>
+     */
+    public function alerts(): array
+    {
+        $settings = AppSetting::current();
+        $items = [];
+
+        Store::query()
+            ->whereNotNull('next_payment_date')
+            ->whereBetween('next_payment_date', [now()->toDateString(), now()->addDays(7)->toDateString()])
+            ->get()
+            ->each(function (Store $store) use (&$items): void {
+                $items[] = [
+                    'type' => 'upcoming_payment',
+                    'color' => 'warning',
+                    'title' => 'Sắp đến ngày thanh toán '.$store->next_payment_date->format('d/m/Y'),
+                    'store' => $store,
+                ];
+            });
+
+        Store::query()
+            ->whereNotNull('next_payment_date')
+            ->whereDate('next_payment_date', '<', now())
+            ->get()
+            ->each(function (Store $store) use (&$items): void {
+                $items[] = [
+                    'type' => 'overdue_payment',
+                    'color' => 'danger',
+                    'title' => 'Quá hạn thanh toán từ '.$store->next_payment_date->format('d/m/Y'),
+                    'store' => $store,
+                ];
+            });
+
+        $this->forAllStores()->each(function (array $row) use (&$items, $settings): void {
+            /** @var Store $store */
+            $store = $row['store'];
+
+            if ($row['estimated_profit'] <= - (float) $settings->loss_warning_usd) {
+                $items[] = [
+                    'type' => 'losing',
+                    'color' => 'danger',
+                    'title' => 'Đang lỗ '.Money::usd($row['estimated_profit']),
+                    'store' => $store,
+                ];
+            }
+
+            $days = $store->daysWithoutOrder() ?? 0;
+            if ($store->last_order_at === null && $days >= (int) $settings->no_order_warning_days) {
+                $items[] = [
+                    'type' => 'no_orders',
+                    'color' => 'warning',
+                    'title' => 'Chưa có đơn trong '.$days.' ngày',
+                    'store' => $store,
+                ];
+            }
+
+            if ($row['pending_usd'] > 0 && $store->next_payment_date && $store->next_payment_date->lt(now()->subDays(14))) {
+                $items[] = [
+                    'type' => 'pending_long',
+                    'color' => 'info',
+                    'title' => 'Hoa hồng chờ duyệt '.Money::usd($row['pending_usd']),
+                    'store' => $store,
+                ];
+            }
+        });
+
+        return $items;
+    }
+}

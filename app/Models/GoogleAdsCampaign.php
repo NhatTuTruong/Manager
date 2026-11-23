@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class GoogleAdsCampaign extends Model
+{
+    protected $fillable = [
+        'google_ads_account_id',
+        'store_id',
+        'external_campaign_id',
+        'name',
+        'status',
+        'allocation_percent',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'allocation_percent' => 'decimal:2',
+        ];
+    }
+
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(GoogleAdsAccount::class, 'google_ads_account_id');
+    }
+
+    public function store(): BelongsTo
+    {
+        return $this->belongsTo(Store::class);
+    }
+
+    public function adCosts(): HasMany
+    {
+        return $this->hasMany(AdCost::class);
+    }
+}

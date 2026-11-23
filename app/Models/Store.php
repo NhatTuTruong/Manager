@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\EvaluationStatus;
+use App\Enums\PaymentMethod;
+use App\Enums\StoreStatus;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Store extends Model
+{
+    protected $fillable = [
+        'name',
+        'website',
+        'affiliate_link',
+        'affiliate_network_id',
+        'registration_email',
+        'login_username',
+        'login_password',
+        'commission_rate',
+        'payment_term_days',
+        'currency',
+        'status',
+        'evaluation_status',
+        'payment_method',
+        'next_payment_date',
+        'last_payment_date',
+        'first_order_at',
+        'last_order_at',
+        'has_running_ads',
+        'auto_reminder_enabled',
+        'reminder_day_1',
+        'reminder_day_2',
+        'account_locked',
+        'affiliate_link_changed',
+        'notes',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'login_password' => 'encrypted',
+            'commission_rate' => 'decimal:2',
+            'status' => StoreStatus::class,
+            'evaluation_status' => EvaluationStatus::class,
+            'payment_method' => PaymentMethod::class,
+            'next_payment_date' => 'date',
+            'last_payment_date' => 'date',
+            'first_order_at' => 'date',
+            'last_order_at' => 'date',
+            'has_running_ads' => 'boolean',
+            'auto_reminder_enabled' => 'boolean',
+            'account_locked' => 'boolean',
+            'affiliate_link_changed' => 'boolean',
+        ];
+    }
+
+    public function network(): BelongsTo
+    {
+        return $this->belongsTo(AffiliateNetwork::class, 'affiliate_network_id');
+    }
+
+    public function contacts(): HasMany
+    {
+        return $this->hasMany(StoreContact::class);
+    }
+
+    public function commissions(): HasMany
+    {
+        return $this->hasMany(Commission::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    public function adCosts(): HasMany
+    {
+        return $this->hasMany(AdCost::class);
+    }
+
+    public function campaigns(): HasMany
+    {
+        return $this->hasMany(GoogleAdsCampaign::class);
+    }
+
+    public function emailLogs(): HasMany
+    {
+        return $this->hasMany(EmailLog::class);
+    }
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where('status', StoreStatus::Active);
+    }
+
+    public function daysWithoutOrder(): ?int
+    {
+        $from = $this->last_order_at ?? $this->created_at;
+
+        return $from?->diffInDays(now());
+    }
+
+    public function expectedPaymentDate(?\Carbon\CarbonInterface $from = null): ?\Carbon\CarbonInterface
+    {
+        if ($this->next_payment_date) {
+            return $this->next_payment_date;
+        }
+
+        if (! $this->payment_term_days) {
+            return null;
+        }
+
+        $from ??= $this->last_order_at ?? $this->created_at;
+
+        return $from?->copy()->addDays($this->payment_term_days);
+    }
+}
