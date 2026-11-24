@@ -3,14 +3,22 @@
 namespace App\Services;
 
 use App\Enums\EmailLogStatus;
+use App\Enums\EmailProvider;
+use App\Enums\EmailTrigger;
 use App\Models\EmailLog;
 use App\Models\EmailTemplate;
+use App\Models\GmailAccount;
 use App\Models\Store;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 class PaymentReminderService
 {
-    public function __construct(private StoreMetricsService $metrics) {}
+    public function __construct(
+        private StoreMetricsService $metrics,
+        private GmailMailer $gmail,
+    ) {}
 
     /**
      * @return array{to: string, subject: string, body: string, template: ?EmailTemplate}
@@ -49,36 +57,113 @@ class PaymentReminderService
         ];
     }
 
-    public function send(Store $store, string $to, string $subject, string $body, ?EmailTemplate $template = null): EmailLog
-    {
-        $log = EmailLog::query()->create([
+    public function send(
+        Store $store,
+        string $to,
+        string $subject,
+        string $body,
+        ?EmailTemplate $template = null,
+        EmailTrigger $trigger = EmailTrigger::Manual,
+        ?CarbonInterface $scheduledFor = null,
+        ?EmailLog $existing = null,
+    ): EmailLog {
+        $log = $existing ?? EmailLog::query()->create([
             'store_id' => $store->id,
             'email_template_id' => $template?->id,
             'to_email' => $to,
             'subject' => $subject,
             'body' => $body,
             'status' => EmailLogStatus::Draft,
+            'trigger' => $trigger,
+            'provider' => EmailProvider::Mail,
         ]);
 
+        if ($scheduledFor !== null && $scheduledFor->isFuture()) {
+            $log->update([
+                'status' => EmailLogStatus::Scheduled,
+                'scheduled_for' => $scheduledFor,
+                'trigger' => EmailTrigger::Schedule,
+            ]);
+
+            return $log;
+        }
+
+        return $this->deliver($log);
+    }
+
+    public function deliver(EmailLog $log): EmailLog
+    {
+        $log->increment('attempt_count');
+
         try {
-            Mail::raw($body, function ($message) use ($to, $subject): void {
-                $message->to($to)->subject($subject);
+            $account = GmailAccount::defaultActive();
+
+            if ($account) {
+                $messageId = $this->gmail->send($account, $log->to_email, $log->subject, $log->body);
+                $log->update([
+                    'gmail_account_id' => $account->id,
+                    'from_email' => $account->email,
+                    'provider' => EmailProvider::Gmail,
+                    'gmail_message_id' => $messageId,
+                    'status' => EmailLogStatus::Sent,
+                    'sent_at' => now(),
+                    'error_message' => null,
+                ]);
+
+                return $log->fresh();
+            }
+
+            Mail::raw($log->body, function ($message) use ($log): void {
+                $message->to($log->to_email)->subject($log->subject);
             });
 
             $log->update([
+                'from_email' => config('mail.from.address'),
+                'provider' => EmailProvider::Mail,
                 'status' => EmailLogStatus::Sent,
                 'sent_at' => now(),
+                'error_message' => null,
             ]);
-        } catch (\Throwable $e) {
+        } catch (Throwable $exception) {
             $log->update([
                 'status' => EmailLogStatus::Failed,
-                'error_message' => $e->getMessage(),
+                'error_message' => $exception->getMessage(),
             ]);
 
-            throw $e;
+            throw $exception;
         }
 
-        return $log;
+        return $log->fresh();
+    }
+
+    public function processDueScheduled(): int
+    {
+        $sent = 0;
+
+        EmailLog::query()
+            ->where('status', EmailLogStatus::Scheduled)
+            ->whereNotNull('scheduled_for')
+            ->where('scheduled_for', '<=', now())
+            ->each(function (EmailLog $log) use (&$sent): void {
+                try {
+                    $this->deliver($log);
+                    $sent++;
+                } catch (Throwable $exception) {
+                    report($exception);
+                }
+            });
+
+        return $sent;
+    }
+
+    public function alreadySentToday(Store $store): bool
+    {
+        return EmailLog::query()
+            ->where('store_id', $store->id)
+            ->where('trigger', EmailTrigger::Schedule)
+            ->where('status', EmailLogStatus::Sent)
+            ->whereDate('sent_at', today())
+            ->exists();
     }
 
     private function fallbackBody(): string

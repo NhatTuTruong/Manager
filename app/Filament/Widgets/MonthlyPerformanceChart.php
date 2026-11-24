@@ -29,8 +29,8 @@ class MonthlyPerformanceChart extends ChartWidget
                 [
                     'label' => 'Hoa hồng',
                     'data' => array_column($trend, 'commissions'),
-                    'borderColor' => '#0f766e',
-                    'backgroundColor' => 'rgba(15,118,110,0.12)',
+                    'borderColor' => '#0c2340',
+                    'backgroundColor' => 'rgba(12,35,64,0.12)',
                     'tension' => 0.3,
                 ],
                 [

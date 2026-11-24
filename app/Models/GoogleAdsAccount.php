@@ -12,7 +12,9 @@ class GoogleAdsAccount extends Model
         'customer_id',
         'refresh_token',
         'is_active',
+        'auto_sync_enabled',
         'last_synced_at',
+        'last_sync_error',
         'notes',
     ];
 
@@ -21,6 +23,7 @@ class GoogleAdsAccount extends Model
         return [
             'refresh_token' => 'encrypted',
             'is_active' => 'boolean',
+            'auto_sync_enabled' => 'boolean',
             'last_synced_at' => 'datetime',
         ];
     }
@@ -28,5 +31,10 @@ class GoogleAdsAccount extends Model
     public function campaigns(): HasMany
     {
         return $this->hasMany(GoogleAdsCampaign::class);
+    }
+
+    public function customerIdDigits(): string
+    {
+        return preg_replace('/\D+/', '', (string) $this->customer_id) ?: '';
     }
 }

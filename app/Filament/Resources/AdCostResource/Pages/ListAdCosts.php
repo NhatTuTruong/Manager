@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\AdCostResource\Pages;
 
+use App\Filament\Actions\ImportGoogleAdsCsvAction;
 use App\Filament\Resources\AdCostResource;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -12,6 +13,9 @@ class ListAdCosts extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()];
+        return [
+            ImportGoogleAdsCsvAction::make(),
+            CreateAction::make(),
+        ];
     }
 }

@@ -15,8 +15,10 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class GoogleAdsCampaignResource extends Resource
 {
@@ -79,6 +81,10 @@ class GoogleAdsCampaignResource extends Resource
             ->filters([
                 SelectFilter::make('store_id')->label('Store')->relationship('store', 'name'),
                 SelectFilter::make('google_ads_account_id')->label('Tài khoản Google Ads')->relationship('account', 'name'),
+                Filter::make('unmapped')
+                    ->label('Chưa gắn Store')
+                    ->query(fn (Builder $query): Builder => $query->whereNull('store_id'))
+                    ->toggle(),
             ])
             ->recordActions([
                 EditAction::make(),

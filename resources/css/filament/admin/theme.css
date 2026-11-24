@@ -4,15 +4,17 @@
 @source '../../../../resources/views/filament/**/*';
 
 :root {
-    --aff-navy: #0b1220;
-    --aff-navy-2: #111827;
+    --aff-navy: #0c2340;
+    --aff-navy-2: #16324f;
     --aff-ink: #0f172a;
     --aff-muted: #64748b;
     --aff-line: #e2e8f0;
     --aff-bg: #f3f6fb;
     --aff-card: #ffffff;
-    --aff-accent: #0f766e;
-    --aff-accent-soft: #ccfbf1;
+    --aff-accent: #0c2340;
+    --aff-accent-hover: #16324f;
+    --aff-accent-soft: #d7e3f0;
+    --aff-sidebar: #e4ecf5;
 }
 
 .fi-body {
@@ -21,14 +23,14 @@
 }
 
 .fi-sidebar {
-    background: #020617 !important;
-    border-inline-end: 1px solid #1e293b !important;
+    background: var(--aff-sidebar) !important;
+    border-inline-end: 1px solid #c5d2e3 !important;
     box-shadow: none;
 }
 
 .fi-sidebar-header {
-    background: #020617 !important;
-    border-bottom: 1px solid #1e293b !important;
+    background: var(--aff-sidebar) !important;
+    border-bottom: 1px solid #c5d2e3 !important;
     padding-block: 1.1rem !important;
 }
 
@@ -44,7 +46,7 @@
 
 .fi-sidebar .aff-brand-name,
 .fi-sidebar-header .aff-brand-name {
-    color: #fff;
+    color: var(--aff-navy);
 }
 
 .fi-sidebar-nav {
@@ -52,7 +54,7 @@
 }
 
 .fi-sidebar-group-label {
-    color: #e2e8f0 !important;
+    color: #475569 !important;
     font-size: 0.7rem !important;
     font-weight: 800 !important;
     letter-spacing: 0.1em !important;
@@ -63,38 +65,53 @@
 .fi-sidebar-item-btn,
 .fi-sidebar-item a {
     border-radius: 0.8rem !important;
-    color: #f8fafc !important;
+    color: #1e293b !important;
     font-weight: 600 !important;
 }
 
 .fi-sidebar-item-label,
 .fi-sidebar-item-icon,
 .fi-sidebar-item-btn > .fi-icon {
-    color: #f8fafc !important;
+    color: #1e293b !important;
 }
 
 .fi-sidebar-item-btn:hover,
 .fi-sidebar-item a:hover {
-    background: #1e293b !important;
-    color: #ffffff !important;
+    background: #c9d6e8 !important;
+    color: var(--aff-navy) !important;
+}
+
+.fi-sidebar-item-btn:hover > .fi-icon,
+.fi-sidebar-item-btn:hover > .fi-sidebar-item-label,
+.fi-sidebar-item a:hover .fi-sidebar-item-icon,
+.fi-sidebar-item a:hover .fi-sidebar-item-label {
+    color: var(--aff-navy) !important;
 }
 
 .fi-sidebar-item.fi-active > .fi-sidebar-item-btn,
 .fi-sidebar-item.fi-active > a,
 .fi-sidebar-item.fi-active .fi-sidebar-item-btn {
-    background: #2dd4bf !important;
-    color: #042f2e !important;
+    background: var(--aff-navy) !important;
+    color: #f8fafc !important;
     box-shadow: none;
 }
 
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn:hover,
+.fi-sidebar-item.fi-active > a:hover {
+    background: var(--aff-navy-2) !important;
+    color: #ffffff !important;
+}
+
 .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon,
-.fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-label {
-    color: #042f2e !important;
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-label,
+.fi-sidebar-item.fi-active > a .fi-sidebar-item-icon,
+.fi-sidebar-item.fi-active > a .fi-sidebar-item-label {
+    color: #f8fafc !important;
 }
 
 .fi-sidebar-group-collapse-btn,
 .fi-sidebar-group-button {
-    color: #e2e8f0 !important;
+    color: #334155 !important;
 }
 
 .fi-topbar {
@@ -159,13 +176,76 @@
 }
 
 .fi-ta-row:hover {
-    background: #f0fdfa !important;
+    background: #eef2f7 !important;
 }
 
-.fi-btn-primary {
+.fi-btn {
     border-radius: 0.8rem !important;
     font-weight: 600 !important;
-    box-shadow: 0 8px 18px rgba(15, 118, 110, 0.22) !important;
+}
+
+.fi-btn.fi-color-primary,
+.fi-btn-primary {
+    background-color: var(--aff-navy) !important;
+    color: #f8fafc !important;
+    box-shadow: 0 8px 18px rgba(12, 35, 64, 0.22) !important;
+}
+
+.fi-btn.fi-color-primary:hover,
+.fi-btn-primary:hover {
+    background-color: var(--aff-navy-2) !important;
+    color: #ffffff !important;
+}
+
+.fi-btn.fi-color-primary .fi-icon,
+.fi-btn.fi-color-primary .fi-btn-label,
+.fi-btn-primary .fi-icon,
+.fi-btn-primary .fi-btn-label {
+    color: #f8fafc !important;
+}
+
+.fi-btn:not([class*='fi-color-']):not(.fi-outlined),
+.fi-btn.fi-color-gray:not(.fi-outlined) {
+    background-color: #e8eef6 !important;
+    color: var(--aff-navy) !important;
+    box-shadow: none !important;
+    outline: 1px solid #8aa0bb;
+}
+
+.fi-btn:not([class*='fi-color-']):not(.fi-outlined):hover,
+.fi-btn.fi-color-gray:not(.fi-outlined):hover {
+    background-color: var(--aff-navy) !important;
+    color: #f8fafc !important;
+    outline-color: var(--aff-navy);
+}
+
+.fi-btn:not([class*='fi-color-']) .fi-icon,
+.fi-btn:not([class*='fi-color-']) .fi-btn-label,
+.fi-btn.fi-color-gray .fi-icon,
+.fi-btn.fi-color-gray .fi-btn-label {
+    color: inherit !important;
+}
+
+.fi-btn.fi-outlined {
+    background-color: #fff !important;
+    color: var(--aff-navy) !important;
+    box-shadow: none !important;
+    outline: 1px solid var(--aff-navy);
+}
+
+.fi-btn.fi-outlined:hover {
+    background-color: var(--aff-accent-soft) !important;
+    color: var(--aff-navy) !important;
+}
+
+.fi-btn.fi-color-danger:not(.fi-outlined) {
+    background-color: #9f1239 !important;
+    color: #fff !important;
+}
+
+.fi-btn.fi-color-danger:not(.fi-outlined):hover {
+    background-color: #881337 !important;
+    color: #fff !important;
 }
 
 .fi-input-wrp,
@@ -194,7 +274,7 @@
     inset-block: 0;
     inset-inline-start: 0;
     width: 4px;
-    background: linear-gradient(180deg, #2dd4bf, #0f766e);
+    background: linear-gradient(180deg, #16324f, #0c2340);
 }
 
 .fi-wi-stats-overview-stat-value {
@@ -226,12 +306,12 @@
 .aff-login__hero {
     position: relative;
     overflow: hidden;
-    color: #ecfeff;
+    color: #e8eef6;
     padding: 3rem;
     background:
-        radial-gradient(circle at 20% 20%, rgba(45, 212, 191, 0.28), transparent 36%),
-        radial-gradient(circle at 80% 80%, rgba(56, 189, 248, 0.18), transparent 32%),
-        linear-gradient(160deg, #071018 0%, #0b1220 48%, #12303a 100%);
+        radial-gradient(circle at 20% 20%, rgba(22, 50, 79, 0.55), transparent 36%),
+        radial-gradient(circle at 80% 80%, rgba(56, 189, 248, 0.12), transparent 32%),
+        linear-gradient(160deg, #071018 0%, #0c2340 48%, #16324f 100%);
 }
 
 .aff-login__hero::after {
@@ -240,7 +320,7 @@
     inset: auto -10% -20% 20%;
     height: 22rem;
     border-radius: 50%;
-    background: rgba(45, 212, 191, 0.12);
+    background: rgba(22, 50, 79, 0.35);
     filter: blur(20px);
 }
 
@@ -273,7 +353,7 @@
     z-index: 1;
     margin-top: 1rem;
     max-width: 32rem;
-    color: #99f6e4;
+    color: #cbd5e1;
     font-size: 1.05rem;
     line-height: 1.7;
 }
@@ -427,5 +507,212 @@
 @media (max-width: 900px) {
     .aff-report-grid {
         grid-template-columns: 1fr 1fr;
+    }
+}
+
+.aff-mailbox-list {
+    display: grid;
+    gap: 0.85rem;
+}
+
+.aff-mailbox-card {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.1rem 1.2rem;
+    background: var(--aff-card);
+    border: 1px solid rgba(15, 23, 42, 0.06);
+    border-radius: 1.15rem;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.04);
+}
+
+.aff-mailbox-card__avatar {
+    flex: none;
+    display: flex;
+    width: 2.75rem;
+    height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.9rem;
+    background: var(--aff-accent-soft);
+    color: var(--aff-navy);
+    font-weight: 800;
+    font-size: 1.05rem;
+}
+
+.aff-mailbox-card__body {
+    min-width: 0;
+    flex: 1;
+}
+
+.aff-mailbox-card__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.aff-mailbox-card__title strong {
+    font-size: 0.98rem;
+    letter-spacing: -0.02em;
+}
+
+.aff-mailbox-card__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.9rem;
+    margin-top: 0.35rem;
+    color: var(--aff-muted);
+    font-size: 0.82rem;
+}
+
+.aff-mailbox-card__error {
+    margin: 0.4rem 0 0;
+    color: #b91c1c;
+    font-size: 0.8rem;
+}
+
+.aff-mailbox-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+.aff-mailbox-pill {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    padding: 0.15rem 0.55rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+.aff-mailbox-pill--default {
+    background: var(--aff-accent-soft);
+    color: var(--aff-navy);
+}
+
+.aff-mailbox-pill--ok {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.aff-mailbox-pill--warn {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.aff-mailbox-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 14rem;
+    padding: 2rem 1.25rem;
+    text-align: center;
+    background: var(--aff-card);
+    border: 1px dashed #cbd5e1;
+    border-radius: 1.15rem;
+}
+
+.aff-mailbox-empty__icon {
+    display: flex;
+    width: 3rem;
+    height: 3rem;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 0.85rem;
+    border-radius: 1rem;
+    background: var(--aff-navy);
+    color: #fff;
+    font-weight: 800;
+}
+
+.aff-mailbox-empty h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.aff-mailbox-empty p {
+    margin: 0.4rem 0 0;
+    color: var(--aff-muted);
+    font-size: 0.9rem;
+}
+
+.fi-ta-header-toolbar > div:has(.aff-period-filter) {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.aff-period-filter {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.aff-period-filter__label {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    color: #475569;
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.aff-period-filter__input {
+    width: 7.4rem;
+    height: 2.25rem;
+    padding: 0 0.65rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.7rem;
+    background: #fff;
+    color: #0f172a;
+    font-size: 0.85rem;
+}
+
+.aff-period-filter__input:focus {
+    outline: 2px solid rgba(12, 35, 64, 0.25);
+    border-color: var(--aff-navy);
+}
+
+.aff-csv-sample {
+    margin-bottom: 0.85rem;
+}
+
+.aff-csv-sample__hint {
+    margin: 0 0 0.55rem;
+    color: #475569;
+    font-size: 0.85rem;
+    line-height: 1.45;
+}
+
+.aff-csv-sample__link {
+    display: inline-flex;
+    align-items: center;
+    color: var(--aff-navy);
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+}
+
+.aff-csv-sample__link:hover {
+    color: var(--aff-accent-hover);
+}
+
+@media (max-width: 720px) {
+    .aff-mailbox-card {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .aff-mailbox-card__actions {
+        width: 100%;
     }
 }

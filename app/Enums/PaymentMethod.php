@@ -22,4 +22,12 @@ enum PaymentMethod: string implements HasLabel
             self::Other => 'Khác',
         };
     }
+
+    public function usesPayoutEmail(): bool
+    {
+        return match ($this) {
+            self::Paypal, self::Wise, self::Payoneer => true,
+            default => false,
+        };
+    }
 }

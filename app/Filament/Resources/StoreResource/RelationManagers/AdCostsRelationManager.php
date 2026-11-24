@@ -27,9 +27,9 @@ class AdCostsRelationManager extends RelationManager
             TextInput::make('cost')->label('Chi phí')->numeric()->required()->prefix('$'),
             Select::make('currency')->label('Tiền tệ')->options(['USD' => 'USD', 'EUR' => 'EUR'])->default('USD'),
             Select::make('source')->label('Nguồn')->options(AdCostSource::class)->default(AdCostSource::Manual),
-            TextInput::make('impressions')->label('Impressions')->numeric()->default(0),
+            TextInput::make('impressions')->label('Số lượt hiển thị')->numeric()->default(0),
             TextInput::make('clicks')->label('Clicks')->numeric()->default(0),
-            TextInput::make('conversions')->label('Conversions')->numeric()->default(0),
+            TextInput::make('avg_cpc')->label('CPC Tr.bình')->numeric(),
             TextInput::make('conversion_value')->label('Conversion Value')->numeric()->default(0),
         ]);
     }
@@ -41,8 +41,8 @@ class AdCostsRelationManager extends RelationManager
                 TextColumn::make('period_date')->label('Ngày')->date('d/m/Y')->sortable(),
                 TextColumn::make('cost_usd')->money('USD')->label('Chi phí'),
                 TextColumn::make('clicks')->label('Clicks')->numeric(),
-                TextColumn::make('conversions')->label('Conversions')->numeric(),
-                TextColumn::make('avg_cpc')->label('CPC')->money('USD'),
+                TextColumn::make('impressions')->label('Số lượt hiển thị')->numeric(),
+                TextColumn::make('avg_cpc')->label('CPC Tr.bình')->numeric(decimalPlaces: 2),
                 TextColumn::make('source')->label('Nguồn')->badge(),
             ])
             ->defaultSort('period_date', 'desc')

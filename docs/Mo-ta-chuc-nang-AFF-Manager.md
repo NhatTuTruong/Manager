@@ -93,7 +93,7 @@ Trang đầu tiên sau khi đăng nhập, giúp nhìn tình hình kinh doanh tro
 - Xem toàn bộ Store: tên, mạng lưới, trạng thái, đánh giá, tỷ lệ hoa hồng, Net (số ngày thanh toán), ngày thanh toán dự kiến, có đang chạy Ads hay không.
 - Lọc theo mạng lưới, trạng thái, đánh giá, đang chạy Ads.
 - Tìm kiếm theo tên.
-- **Xuất CSV** và **Nhập CSV** để làm việc hàng loạt với Excel.
+- **Xuất CSV** và **Nhập CSV** (popup có **Tải file mẫu CSV**) để làm việc hàng loạt với Excel.
 
 ### 6.2. Hồ sơ Store
 
@@ -105,7 +105,7 @@ Khai báo và chỉnh sửa:
 - Tiền tệ: USD, EUR, GBP, CAD, VND  
 - Tỷ lệ hoa hồng (%)  
 - Thời gian thanh toán (Net 15 / 30 / 60)  
-- Phương thức: PayPal, chuyển khoản, Wise, Payoneer, khác  
+- Phương thức: PayPal, chuyển khoản, Wise, Payoneer, khác (PayPal / Wise / Payoneer có thêm email nhận tiền)  
 - Ngày thanh toán dự kiến / gần nhất  
 - Đơn đầu tiên / đơn gần nhất  
 - Đánh dấu đang chạy Ads, tài khoản bị khóa, Affiliate Link đã đổi  
@@ -113,7 +113,7 @@ Khai báo và chỉnh sửa:
 
 ### 6.3. Tài khoản đăng nhập Affiliate
 
-- Lưu Gmail đăng ký, tài khoản và mật khẩu mạng lưới Affiliate.  
+- Lưu link đăng nhập sàn, email đăng nhập, tài khoản, mật khẩu và Gmail đăng ký.  
 - Mật khẩu được mã hóa trong cơ sở dữ liệu, không lưu dạng chữ thường.
 
 ### 6.4. Thông tin gắn với từng Store
@@ -153,7 +153,8 @@ Ghi nhận hoa hồng từng Store:
 - Ngày phát sinh, tháng, số tiền, tiền tệ (tự quy đổi sang USD)  
 - Trạng thái: chờ duyệt, đã duyệt, đã thanh toán, từ chối  
 - Mã đơn / mã tham chiếu  
-- Lọc theo Store và trạng thái  
+- Lọc theo Store, trạng thái, và khoảng ngày (mặc định tháng hiện tại, bên trái ô tìm kiếm)  
+- **Nhập CSV** trên popup: tải file mẫu (cột tiếng Việt), khớp Store theo tên đã có, cập nhật theo mã đơn nếu trùng  
 
 Hệ thống dùng các khoản hoa hồng (trừ khoản bị từ chối) để tính tổng thu và số còn lại chưa nhận.
 
@@ -164,6 +165,7 @@ Ghi nhận brand / mạng lưới đã chuyển tiền:
 - Store, ngày nhận, số tiền, tiền tệ (quy đổi USD)  
 - Phương thức: PayPal, ngân hàng, Wise, Payoneer  
 - Mã giao dịch, ghi chú  
+- **Nhập CSV** trên popup: tải file mẫu (cột tiếng Việt), khớp Store theo tên đã có, cập nhật theo mã giao dịch nếu trùng  
 
 Số **đã thanh toán** và **chưa thanh toán** trên Dashboard lấy từ đây.
 
@@ -185,19 +187,22 @@ Giúp gắn chi phí Ads vào đúng Store để tính lãi / lỗ.
 
 ### 9.1. Tài khoản Google Ads
 
-- Khai báo tài khoản, Customer ID, trạng thái hoạt động  
-- Nền tảng sẵn sàng nối **Google Ads API** ở giai đoạn sau (kéo chi phí, Campaign tự động)
+- Khai báo tài khoản; Customer ID lấy ở góc trên Google Ads (123-456-7890)  
+- **Kết nối Google Ads API** rồi bật Tự động trên đúng tài khoản cần lấy: Campaign, Cost, Clicks, Impressions; hệ thống tự tính CTR và CPC  
+- **Đồng bộ ngay** hoặc lịch 15 phút (`schedule:run`). Số liệu “hôm nay” trên Google Ads có thể trễ vài giờ  
+- CSV / Gmail vẫn dùng được nếu chưa kết nối API  
 
 ### 9.2. Campaign
 
-- Tên Campaign, tài khoản Google Ads, Store liên kết  
-- Ngân sách, trạng thái bật/tắt  
+- Tên Campaign, tài khoản Google Ads, Store liên kết, Campaign ID  
+- Tự gắn Store khi tên Campaign chứa tên Store  
+- Campaign chưa gắn Store thì chưa ghi chi phí — gắn Store rồi nhập lại CSV  
 
 ### 9.3. Chi phí Ads
 
-- Nhập chi phí theo ngày / kỳ  
-- Nguồn: nhập tay hoặc CSV  
-- Tự quy đổi sang USD  
+- Nhập tay hoặc nhập Excel (.xlsx) báo cáo chiến dịch Google Ads  
+- Upsert theo Campaign + ngày (nhập lại cập nhật Cost, Clicks, CPC)  
+- Tự tính CTR, CPC và quy đổi sang USD  
 - Gắn Store (và Campaign nếu có)  
 
 Chi phí này trừ vào hoa hồng để ra **lợi nhuận tạm tính** và **ROI**.
@@ -227,9 +232,11 @@ Loại mẫu: nhắc thanh toán, theo dõi, khác. Có thể đặt một mẫu
 
 ### 10.3. Gửi thật và lịch tự động
 
-- Gửi thủ công từ nút nhắc trên Store  
+- Thêm hộp thư Gmail + **mật khẩu ứng dụng** (không dùng Google Cloud / OAuth)  
+- Gửi qua SMTP `smtp.gmail.com`, từ đúng địa chỉ Gmail của bạn  
+- Gửi thủ công từ nút nhắc trên Store, hoặc lên lịch giờ gửi  
 - Bật lịch nhắc toàn hệ thống trong Cài đặt  
-- **Giai đoạn sau:** đăng nhập Gmail bằng OAuth, gửi đúng hộp thư của bạn, đồng bộ trạng thái gửi/mở (nếu Google cho phép)
+- Nếu chưa thêm Gmail, hệ thống gửi qua Mail server mặc định (khi đã cấu hình SMTP)
 
 ---
 
@@ -245,11 +252,11 @@ Bảng từng Store:
 - Lợi nhuận tạm tính  
 - ROI  
 
-Dùng để xếp Store lời / lỗ và quyết định ngân sách Ads.
+Dùng để xếp Store lời / lỗ và quyết định ngân sách Ads. Lọc theo khoảng ngày (mặc định tháng hiện tại), nằm bên trái ô tìm kiếm.
 
 ### 11.2. Đánh giá Store
 
-Hệ thống tự gắn nhãn theo ngưỡng bạn cấu hình:
+Hệ thống tự gắn nhãn theo ngưỡng bạn cấu hình. Hoa hồng và chi phí Ads trên bảng lọc theo khoảng ngày (mặc định tháng hiện tại).
 
 | Nhãn | Ý nghĩa |
 |---|---|
@@ -300,8 +307,8 @@ Người quản trị tự chỉnh, không cần sửa code:
 2. **Biết ngay Store nào lỗ Ads** — Dashboard và trang Lãi & lỗ cập nhật theo số đã nhập.  
 3. **Thu tiền đúng hạn hơn** — lịch thanh toán + email nhắc theo mẫu.  
 4. **Quyết định Ads có căn cứ** — nhãn Đẩy mạnh / Duy trì / Ngừng chạy theo ROI và mức lỗ.  
-5. **Nhập liệu nhanh** — CSV cho Store, lọc/tìm kiếm trên mọi bảng.  
-6. **Sẵn sàng mở rộng** — cấu trúc dữ liệu đã chuẩn bị cho Gmail OAuth, Google Ads API và gợi ý bằng AI.
+5. **Nhập liệu nhanh** — CSV cho Store, hoa hồng, thanh toán; Excel (.xlsx) cho báo cáo Google Ads; lọc/tìm kiếm trên mọi bảng.  
+6. **Sẵn sàng mở rộng** — đã có Gmail SMTP và nhập Excel Google Ads; gợi ý bằng AI sẽ bổ sung sau.
 
 ---
 
@@ -310,8 +317,8 @@ Người quản trị tự chỉnh, không cần sửa code:
 | Giai đoạn | Nội dung | Trạng thái |
 |---|---|---|
 | **Giai đoạn 1** | Quản lý Store, hoa hồng, thanh toán, Ads nhập tay, CSV, Dashboard, lãi/lỗ, đánh giá, chưa có đơn, nhắc email, báo cáo, cài đặt | Đang có trên website |
-| **Giai đoạn 2** | Kết nối Gmail (OAuth): gửi từ hộp thư thật, lịch gửi, nhật ký chi tiết hơn | Sẽ triển khai |
-| **Giai đoạn 3** | Kết nối Google Ads API: kéo chi phí, Campaign, CPC; giảm nhập tay | Sẽ triển khai |
+| **Giai đoạn 2** | Gmail SMTP + mật khẩu ứng dụng, lịch gửi, nhật ký chi tiết | Đang có trên website |
+| **Giai đoạn 3** | Google Ads API: Campaign, chi phí, CTR/CPC theo tài khoản đã chọn; nhập Excel báo cáo chiến dịch | Đang có trên website |
 | **Giai đoạn 4** | Gợi ý bằng AI: Store nên đẩy/dừng, nội dung email nhắc, tóm tắt hiệu quả tuần/tháng | Sẽ triển khai |
 
 ---
@@ -320,7 +327,7 @@ Người quản trị tự chỉnh, không cần sửa code:
 
 AFF Manager là **bảng điều khiển kinh doanh Affiliate**: theo dõi Store, hoa hồng, thanh toán và Google Ads; cảnh báo lỗ / chưa có đơn / chậm trả tiền; gửi email nhắc Gmail; đánh giá ROI để quyết định chạy tiếp hay dừng.
 
-Website giai đoạn 1 đã đủ dùng cho vận hành hằng ngày. Các giai đoạn sau nối thêm Gmail, Google Ads API và AI trên cùng bộ dữ liệu, không phải làm lại từ đầu.
+Website giai đoạn 1–3 đã đủ dùng cho vận hành hằng ngày (Store, Gmail SMTP, Excel Google Ads). Giai đoạn sau nối thêm AI trên cùng bộ dữ liệu, không phải làm lại từ đầu.
 
 ---
 

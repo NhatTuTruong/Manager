@@ -2,23 +2,25 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\EmailTrigger;
 use App\Models\AppSetting;
 use App\Models\Store;
 use App\Services\PaymentReminderService;
 use Illuminate\Console\Command;
+use Throwable;
 
 class SendPaymentRemindersCommand extends Command
 {
     protected $signature = 'aff:send-reminders';
 
-    protected $description = 'Send scheduled payment reminder emails for stores due today';
+    protected $description = 'Gửi email nhắc thanh toán theo ngày đã cấu hình trên Store';
 
     public function handle(PaymentReminderService $reminders): int
     {
         $settings = AppSetting::current();
 
         if (! $settings->auto_reminders_enabled) {
-            $this->info('Auto reminders are disabled.');
+            $this->info('Tự động nhắc đang tắt.');
 
             return self::SUCCESS;
         }
@@ -33,17 +35,33 @@ class SendPaymentRemindersCommand extends Command
                     ->orWhere('reminder_day_2', $today);
             })
             ->each(function (Store $store) use ($reminders, &$sent): void {
+                if ($reminders->alreadySentToday($store)) {
+                    return;
+                }
+
                 $draft = $reminders->draft($store);
 
                 if (blank($draft['to'])) {
                     return;
                 }
 
-                $reminders->send($store, $draft['to'], $draft['subject'], $draft['body'], $draft['template']);
-                $sent++;
+                try {
+                    $reminders->send(
+                        $store,
+                        $draft['to'],
+                        $draft['subject'],
+                        $draft['body'],
+                        $draft['template'],
+                        EmailTrigger::Schedule,
+                    );
+                    $sent++;
+                } catch (Throwable $exception) {
+                    report($exception);
+                    $this->error("Store {$store->name}: {$exception->getMessage()}");
+                }
             });
 
-        $this->info("Sent {$sent} reminder emails.");
+        $this->info("Đã gửi {$sent} email nhắc thanh toán.");
 
         return self::SUCCESS;
     }

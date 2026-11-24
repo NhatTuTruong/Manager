@@ -49,10 +49,10 @@ class AdCostResource extends Resource
                 DatePicker::make('period_date')->label('Ngày')->required()->native(false)->displayFormat('d/m/Y')->default(now()),
                 Select::make('source')->label('Nguồn')->options(AdCostSource::class)->default(AdCostSource::Manual),
                 TextInput::make('cost')->label('Chi phí')->numeric()->required()->prefix('$'),
-                Select::make('currency')->label('Tiền tệ')->options(['USD' => 'USD', 'EUR' => 'EUR'])->default('USD'),
-                TextInput::make('impressions')->label('Impressions')->numeric()->default(0),
+                Select::make('currency')->label('Tiền tệ')->options(['USD' => 'USD', 'EUR' => 'EUR', 'VND' => 'VND'])->default('USD'),
+                TextInput::make('impressions')->label('Số lượt hiển thị')->numeric()->default(0),
                 TextInput::make('clicks')->label('Clicks')->numeric()->default(0),
-                TextInput::make('conversions')->label('Conversions')->numeric()->default(0),
+                TextInput::make('avg_cpc')->label('CPC Tr.bình')->numeric()->default(null),
                 TextInput::make('conversion_value')->label('Conversion Value')->numeric()->default(0),
             ]),
         ]);
@@ -67,8 +67,8 @@ class AdCostResource extends Resource
                 TextColumn::make('period_date')->label('Ngày')->date('d/m/Y')->sortable(),
                 TextColumn::make('cost_usd')->label('Chi phí')->money('USD')->sortable(),
                 TextColumn::make('clicks')->label('Clicks')->numeric(),
-                TextColumn::make('conversions')->label('Conversions')->numeric(),
-                TextColumn::make('avg_cpc')->label('CPC')->money('USD'),
+                TextColumn::make('impressions')->label('Số lượt hiển thị')->numeric(),
+                TextColumn::make('avg_cpc')->label('CPC Tr.bình')->numeric(decimalPlaces: 2),
                 TextColumn::make('source')->label('Nguồn')->badge(),
             ])
             ->filters([

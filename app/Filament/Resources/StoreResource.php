@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources;
 
+use App\Enums\EmailLogStatus;
+use App\Enums\EmailTrigger;
 use App\Enums\EvaluationStatus;
 use App\Enums\NavGroup;
 use App\Enums\PaymentMethod;
@@ -10,6 +12,7 @@ use App\Filament\Resources\StoreResource\Pages;
 use App\Filament\Resources\StoreResource\RelationManagers;
 use App\Models\Store;
 use App\Services\PaymentReminderService;
+use App\Services\StoreMetricsService;
 use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -18,6 +21,7 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -25,8 +29,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\Tabs;
-use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -34,6 +37,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Carbon;
 
 class StoreResource extends Resource
 {
@@ -56,85 +60,108 @@ class StoreResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Tabs::make('Store')
-                ->columnSpanFull()
-                ->tabs([
-                    Tab::make('Hồ sơ')->schema([
-                        Section::make()->columns(2)->schema([
-                            TextInput::make('name')->label('Tên Store')->required()->maxLength(255),
-                            TextInput::make('website')->label('Website')->url()->maxLength(255),
-                            Textarea::make('affiliate_link')->label('Affiliate Link')->rows(2)->columnSpanFull(),
-                            Select::make('affiliate_network_id')
-                                ->label('Mạng lưới Affiliate')
-                                ->relationship('network', 'name')
-                                ->searchable()
-                                ->preload()
-                                ->createOptionForm([
-                                    TextInput::make('name')->label('Tên')->required(),
-                                    TextInput::make('website')->label('Website')->url(),
-                                ]),
-                            Select::make('status')
-                                ->label('Trạng thái')
-                                ->options(StoreStatus::class)
-                                ->default(StoreStatus::Active)
-                                ->required(),
-                            Select::make('currency')
-                                ->label('Tiền tệ')
-                                ->options([
-                                    'USD' => 'USD',
-                                    'EUR' => 'EUR',
-                                    'GBP' => 'GBP',
-                                    'CAD' => 'CAD',
-                                    'VND' => 'VND',
-                                ])
-                                ->default('USD')
-                                ->required(),
-                            TextInput::make('commission_rate')
-                                ->label('Tỷ lệ hoa hồng')
-                                ->numeric()
-                                ->suffix('%')
-                                ->minValue(0)
-                                ->maxValue(100),
-                            TextInput::make('payment_term_days')
-                                ->label('Thời gian thanh toán')
-                                ->numeric()
-                                ->suffix('ngày')
-                                ->helperText('Net 15 / 30 / 60'),
-                            Select::make('payment_method')->label('Phương thức thanh toán')->options(PaymentMethod::class),
-                            DatePicker::make('next_payment_date')->label('Ngày thanh toán dự kiến')->native(false)->displayFormat('d/m/Y'),
-                            DatePicker::make('last_payment_date')->label('Ngày thanh toán gần nhất')->native(false)->displayFormat('d/m/Y'),
-                            DatePicker::make('first_order_at')->label('Đơn đầu tiên')->native(false)->displayFormat('d/m/Y'),
-                            DatePicker::make('last_order_at')->label('Đơn gần nhất')->native(false)->displayFormat('d/m/Y'),
-                            Toggle::make('has_running_ads')->label('Đang chạy Ads'),
-                            Toggle::make('account_locked')->label('Tài khoản bị khóa'),
-                            Toggle::make('affiliate_link_changed')->label('Affiliate Link đã đổi'),
-                            Textarea::make('notes')->label('Ghi chú')->rows(3)->columnSpanFull(),
+            Section::make('Thông tin Store')
+                ->columns(2)
+                ->schema([
+                    TextInput::make('name')->label('Tên Store')->required()->maxLength(255),
+                    Select::make('status')
+                        ->label('Trạng thái')
+                        ->options(StoreStatus::class)
+                        ->default(StoreStatus::Active)
+                        ->required(),
+                    TextInput::make('website')->label('Website')->url()->maxLength(255),
+                    Select::make('affiliate_network_id')
+                        ->label('Mạng lưới Affiliate')
+                        ->relationship('network', 'name')
+                        ->searchable()
+                        ->preload()
+                        ->createOptionForm([
+                            TextInput::make('name')->label('Tên')->required(),
+                            TextInput::make('website')->label('Website')->url(),
                         ]),
-                    ]),
-                    Tab::make('Tài khoản')->schema([
-                        Section::make('Đăng nhập Affiliate')
-                            ->description('Mật khẩu được mã hóa trong cơ sở dữ liệu.')
-                            ->columns(2)
-                            ->schema([
-                                TextInput::make('registration_email')->label('Gmail đăng ký')->email(),
-                                TextInput::make('login_username')->label('Tài khoản đăng nhập'),
-                                TextInput::make('login_password')
-                                    ->label('Mật khẩu')
-                                    ->password()
-                                    ->revealable()
-                                    ->dehydrated(fn (?string $state): bool => filled($state))
-                                    ->columnSpanFull(),
-                            ]),
-                    ]),
-                    Tab::make('Nhắc thanh toán')->schema([
-                        Section::make()->columns(2)->schema([
-                            Toggle::make('auto_reminder_enabled')
-                                ->label('Tự động gửi email nhắc')
-                                ->columnSpanFull(),
-                            TextInput::make('reminder_day_1')->label('Ngày nhắc lần 1')->numeric()->minValue(1)->maxValue(31)->helperText('Ví dụ: 15'),
-                            TextInput::make('reminder_day_2')->label('Ngày nhắc lần 2')->numeric()->minValue(1)->maxValue(31)->helperText('Ví dụ: 30'),
-                        ]),
-                    ]),
+                    Textarea::make('affiliate_link')->label('Affiliate Link')->rows(2)->columnSpanFull(),
+                ]),
+            Section::make('Đăng nhập sàn')
+                ->description('Link, email và mật khẩu đăng nhập mạng lưới Affiliate. Mật khẩu được mã hóa.')
+                ->columns(2)
+                ->schema([
+                    TextInput::make('login_url')
+                        ->label('Link đăng nhập vào sàn')
+                        ->url()
+                        ->maxLength(255)
+                        ->columnSpanFull(),
+                    TextInput::make('login_email')->label('Email đăng nhập')->email(),
+                    TextInput::make('login_username')->label('Tài khoản đăng nhập'),
+                    TextInput::make('login_password')
+                        ->label('Mật khẩu')
+                        ->password()
+                        ->revealable()
+                        ->dehydrated(fn (?string $state): bool => filled($state)),
+                    TextInput::make('registration_email')->label('Gmail đăng ký')->email(),
+                ]),
+            Section::make('Hoa hồng & thanh toán')
+                ->columns(2)
+                ->schema([
+                    Select::make('currency')
+                        ->label('Tiền tệ')
+                        ->options([
+                            'USD' => 'USD',
+                            'EUR' => 'EUR',
+                            'GBP' => 'GBP',
+                            'CAD' => 'CAD',
+                            'VND' => 'VND',
+                        ])
+                        ->default('USD')
+                        ->required(),
+                    TextInput::make('commission_rate')
+                        ->label('Tỷ lệ hoa hồng')
+                        ->numeric()
+                        ->suffix('%')
+                        ->minValue(0)
+                        ->maxValue(100),
+                    TextInput::make('payment_term_days')
+                        ->label('Thời gian thanh toán')
+                        ->numeric()
+                        ->suffix('ngày')
+                        ->helperText('Net 15 / 30 / 60'),
+                    Select::make('payment_method')
+                        ->label('Phương thức thanh toán')
+                        ->options(PaymentMethod::class)
+                        ->live(),
+                    TextInput::make('payment_email')
+                        ->label('Email nhận thanh toán')
+                        ->email()
+                        ->helperText('Dùng cho PayPal, Wise, Payoneer')
+                        ->visible(fn (Get $get): bool => static::paymentMethodUsesEmail($get('payment_method')))
+                        ->required(fn (Get $get): bool => static::paymentMethodUsesEmail($get('payment_method'))),
+                    DatePicker::make('next_payment_date')->label('Ngày thanh toán dự kiến'),
+                    DatePicker::make('last_payment_date')->label('Ngày thanh toán gần nhất'),
+                ]),
+            Section::make('Đơn hàng')
+                ->columns(2)
+                ->schema([
+                    DatePicker::make('first_order_at')->label('Đơn đầu tiên'),
+                    DatePicker::make('last_order_at')->label('Đơn gần nhất'),
+                ]),
+            Section::make('Ads & vận hành')
+                ->columns(3)
+                ->schema([
+                    Toggle::make('has_running_ads')->label('Đang chạy Ads'),
+                    Toggle::make('account_locked')->label('Tài khoản bị khóa'),
+                    Toggle::make('affiliate_link_changed')->label('Affiliate Link đã đổi'),
+                ]),
+            Section::make('Nhắc thanh toán')
+                ->columns(2)
+                ->schema([
+                    Toggle::make('auto_reminder_enabled')
+                        ->label('Tự động gửi email nhắc')
+                        ->columnSpanFull(),
+                    TextInput::make('reminder_day_1')->label('Ngày nhắc lần 1')->numeric()->minValue(1)->maxValue(31)->helperText('Ví dụ: 15'),
+                    TextInput::make('reminder_day_2')->label('Ngày nhắc lần 2')->numeric()->minValue(1)->maxValue(31)->helperText('Ví dụ: 30'),
+                ]),
+            Section::make('Ghi chú')
+                ->schema([
+                    Textarea::make('notes')->label('Ghi chú nội bộ')->rows(3)->columnSpanFull(),
                 ]),
         ]);
     }
@@ -155,6 +182,8 @@ class StoreResource extends Resource
                 TextColumn::make('next_payment_date')->label('Ngày thanh toán dự kiến')->date('d/m/Y')->sortable(),
                 IconColumn::make('has_running_ads')->boolean()->label('Ads'),
                 TextColumn::make('currency')->label('Tiền tệ')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('login_email')->label('Email đăng nhập')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('payment_method')->label('Thanh toán')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('registration_email')->label('Gmail đăng ký')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
@@ -190,7 +219,8 @@ class StoreResource extends Resource
                     'to' => $draft['to'],
                     'subject' => $draft['subject'],
                     'body' => $draft['body'],
-                    'unpaid' => Money::usd(app(\App\Services\StoreMetricsService::class)->forStore($record)['unpaid_usd']),
+                    'unpaid' => Money::usd(app(StoreMetricsService::class)->forStore($record)['unpaid_usd']),
+                    'when' => 'now',
                 ];
             })
             ->schema([
@@ -198,17 +228,52 @@ class StoreResource extends Resource
                 TextInput::make('to')->email()->required()->label('Gửi tới'),
                 TextInput::make('subject')->label('Tiêu đề')->required(),
                 Textarea::make('body')->label('Nội dung')->rows(12)->required(),
+                Select::make('when')
+                    ->label('Thời điểm gửi')
+                    ->options([
+                        'now' => 'Gửi ngay',
+                        'later' => 'Lên lịch',
+                    ])
+                    ->default('now')
+                    ->live()
+                    ->required(),
+                DateTimePicker::make('scheduled_for')
+                    ->label('Gửi lúc')
+                    ->native(false)
+                    ->seconds(false)
+                    ->displayFormat('d/m/Y H:i')
+                    ->minDate(now())
+                    ->visible(fn (Get $get): bool => $get('when') === 'later')
+                    ->required(fn (Get $get): bool => $get('when') === 'later'),
             ])
             ->action(function (Store $record, array $data): void {
-                app(PaymentReminderService::class)->send(
-                    $record,
-                    $data['to'],
-                    $data['subject'],
-                    $data['body'],
-                );
+                $scheduledFor = ($data['when'] ?? 'now') === 'later'
+                    ? Carbon::parse($data['scheduled_for'])
+                    : null;
+
+                try {
+                    $log = app(PaymentReminderService::class)->send(
+                        $record,
+                        $data['to'],
+                        $data['subject'],
+                        $data['body'],
+                        trigger: $scheduledFor ? EmailTrigger::Schedule : EmailTrigger::Manual,
+                        scheduledFor: $scheduledFor,
+                    );
+                } catch (\Throwable $exception) {
+                    Notification::make()
+                        ->title('Không gửi được email')
+                        ->body($exception->getMessage())
+                        ->danger()
+                        ->send();
+
+                    return;
+                }
 
                 Notification::make()
-                    ->title('Đã gửi email nhắc thanh toán')
+                    ->title($log->status === EmailLogStatus::Scheduled
+                        ? 'Đã lên lịch gửi email nhắc thanh toán'
+                        : 'Đã gửi email nhắc thanh toán')
                     ->success()
                     ->send();
             });
@@ -236,6 +301,15 @@ class StoreResource extends Resource
 
     public static function getGloballySearchableAttributes(): array
     {
-        return ['name', 'website', 'registration_email', 'login_username'];
+        return ['name', 'website', 'registration_email', 'login_email', 'login_username'];
+    }
+
+    private static function paymentMethodUsesEmail(mixed $method): bool
+    {
+        if ($method instanceof PaymentMethod) {
+            return $method->usesPayoutEmail();
+        }
+
+        return PaymentMethod::tryFrom((string) $method)?->usesPayoutEmail() ?? false;
     }
 }

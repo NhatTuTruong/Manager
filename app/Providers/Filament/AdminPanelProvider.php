@@ -39,7 +39,7 @@ class AdminPanelProvider extends PanelProvider
             ->defaultThemeMode(ThemeMode::Light)
             ->font('Plus Jakarta Sans')
             ->colors([
-                'primary' => Color::hex('#0F766E'),
+                'primary' => Color::hex('#0C2340'),
                 'gray' => Color::Slate,
             ])
             ->viteTheme('resources/css/filament/admin/theme.css')

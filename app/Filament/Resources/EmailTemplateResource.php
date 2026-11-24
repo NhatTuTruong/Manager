@@ -24,7 +24,9 @@ class EmailTemplateResource extends Resource
 {
     protected static ?string $model = EmailTemplate::class;
 
-    protected static ?string $navigationLabel = 'Tự động hóa Gmail';
+    protected static ?string $navigationLabel = 'Mẫu email';
+
+    protected static ?string $navigationParentItem = 'Kết nối Gmail';
 
     protected static ?string $modelLabel = 'mẫu email';
 

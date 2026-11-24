@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Enums\EvaluationStatus;
 use App\Enums\NavGroup;
+use App\Filament\Concerns\InteractsWithPeriodFilter;
 use App\Filament\Resources\StoreResource;
 use App\Models\Store;
 use App\Services\StoreEvaluator;
@@ -22,6 +23,7 @@ use Filament\Tables\Table;
 
 class StoreEvaluation extends Page implements HasTable
 {
+    use InteractsWithPeriodFilter;
     use InteractsWithTable;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPresentationChartLine;
@@ -57,11 +59,21 @@ class StoreEvaluation extends Page implements HasTable
 
     public function table(Table $table): Table
     {
+        $from = $this->periodFrom()->toDateString();
+        $until = $this->periodUntil()->toDateString();
+
         return $table
             ->query(
                 Store::query()
-                    ->withSum(['commissions as commissions_usd' => fn ($query) => $query->where('status', '!=', 'rejected')], 'amount_usd')
-                    ->withSum('adCosts as ads_usd', 'cost_usd')
+                    ->withSum(['commissions as commissions_usd' => function ($query) use ($from, $until): void {
+                        $query->where('status', '!=', 'rejected')
+                            ->whereDate('occurred_on', '>=', $from)
+                            ->whereDate('occurred_on', '<=', $until);
+                    }], 'amount_usd')
+                    ->withSum(['adCosts as ads_usd' => function ($query) use ($from, $until): void {
+                        $query->whereDate('period_date', '>=', $from)
+                            ->whereDate('period_date', '<=', $until);
+                    }], 'cost_usd')
             )
             ->columns([
                 TextColumn::make('evaluation_status')

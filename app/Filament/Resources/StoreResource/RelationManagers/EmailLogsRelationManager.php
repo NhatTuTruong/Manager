@@ -17,7 +17,10 @@ class EmailLogsRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('sent_at')->label('Đã gửi lúc')->dateTime('d/m/Y H:i')->placeholder('—'),
+                TextColumn::make('scheduled_for')->label('Lịch gửi')->dateTime('d/m/Y H:i')->placeholder('—'),
+                TextColumn::make('from_email')->label('Từ')->placeholder('—'),
                 TextColumn::make('to_email')->label('Người nhận'),
+                TextColumn::make('provider')->label('Kênh')->badge(),
                 TextColumn::make('subject')->label('Tiêu đề')->limit(40),
                 TextColumn::make('status')->label('Trạng thái')->badge(),
             ])

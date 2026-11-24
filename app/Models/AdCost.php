@@ -56,7 +56,7 @@ class AdCost extends Model
                 $adCost->ctr = round(($adCost->clicks / $adCost->impressions) * 100, 4);
             }
 
-            if ($adCost->clicks && $adCost->cost) {
+            if ($adCost->avg_cpc === null && $adCost->clicks && $adCost->cost) {
                 $adCost->avg_cpc = round(((float) $adCost->cost) / $adCost->clicks, 4);
             }
         });

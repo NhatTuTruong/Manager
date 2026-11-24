@@ -13,7 +13,7 @@ enum AdCostSource: string implements HasLabel
     {
         return match ($this) {
             self::Manual => 'Thủ công',
-            self::GoogleAds => 'Google Ads API',
+            self::GoogleAds => 'Google Ads',
         };
     }
 }

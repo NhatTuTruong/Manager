@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\EvaluationStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\StoreStatus;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,8 +17,10 @@ class Store extends Model
         'name',
         'website',
         'affiliate_link',
+        'login_url',
         'affiliate_network_id',
         'registration_email',
+        'login_email',
         'login_username',
         'login_password',
         'commission_rate',
@@ -26,6 +29,7 @@ class Store extends Model
         'status',
         'evaluation_status',
         'payment_method',
+        'payment_email',
         'next_payment_date',
         'last_payment_date',
         'first_order_at',
@@ -105,7 +109,7 @@ class Store extends Model
         return $from?->diffInDays(now());
     }
 
-    public function expectedPaymentDate(?\Carbon\CarbonInterface $from = null): ?\Carbon\CarbonInterface
+    public function expectedPaymentDate(?CarbonInterface $from = null): ?CarbonInterface
     {
         if ($this->next_payment_date) {
             return $this->next_payment_date;
