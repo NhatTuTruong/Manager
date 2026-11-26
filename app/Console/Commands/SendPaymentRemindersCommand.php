@@ -5,7 +5,9 @@ namespace App\Console\Commands;
 use App\Enums\EmailTrigger;
 use App\Models\AppSetting;
 use App\Models\Store;
+use App\Models\User;
 use App\Services\PaymentReminderService;
+use App\Support\Tenancy;
 use Illuminate\Console\Command;
 use Throwable;
 
@@ -17,14 +19,26 @@ class SendPaymentRemindersCommand extends Command
 
     public function handle(PaymentReminderService $reminders): int
     {
-        $settings = AppSetting::current();
+        $sent = 0;
 
-        if (! $settings->auto_reminders_enabled) {
-            $this->info('Tự động nhắc đang tắt.');
+        Tenancy::forEachUser(function (User $user) use ($reminders, &$sent): void {
+            if (! AppSetting::current()->auto_reminders_enabled) {
+                $this->line("{$user->email}: tự động nhắc đang tắt.");
 
-            return self::SUCCESS;
-        }
+                return;
+            }
 
+            $sent += $this->sendDueReminders($reminders);
+        });
+
+        $this->info("Đã gửi {$sent} email nhắc thanh toán.");
+
+        return self::SUCCESS;
+    }
+
+    /** Sends today's reminders for the current owner's stores. */
+    private function sendDueReminders(PaymentReminderService $reminders): int
+    {
         $today = now()->day;
         $sent = 0;
 
@@ -61,8 +75,6 @@ class SendPaymentRemindersCommand extends Command
                 }
             });
 
-        $this->info("Đã gửi {$sent} email nhắc thanh toán.");
-
-        return self::SUCCESS;
+        return $sent;
     }
 }

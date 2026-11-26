@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\AdCostSource;
-use App\Models\AdCost;
 use App\Models\GoogleAdsAccount;
 use App\Models\GoogleAdsCampaign;
 use App\Models\Store;
@@ -21,6 +20,8 @@ class GoogleAdsCsvService
     private ?array $allowedAccountIds = null;
 
     private bool $createMissingAccounts = true;
+
+    public function __construct(private AdCostArchiveService $archive) {}
 
     /**
      * @return array{accounts: int, campaigns: int, costs: int, skipped_unmapped: int, skipped_invalid: int, skipped_other_account: int}
@@ -117,8 +118,9 @@ class GoogleAdsCsvService
                 continue;
             }
 
-            $this->upsertCost($campaign, $record, $date, $defaultCurrency);
-            $stats['costs']++;
+            if ($this->upsertCost($campaign, $record, $date, $defaultCurrency) === 'saved') {
+                $stats['costs']++;
+            }
         }
 
         if ($headerMap === null) {
@@ -282,7 +284,7 @@ class GoogleAdsCsvService
     /**
      * @param  array<string, string>  $record
      */
-    private function upsertCost(GoogleAdsCampaign $campaign, array $record, Carbon $date, string $defaultCurrency): void
+    private function upsertCost(GoogleAdsCampaign $campaign, array $record, Carbon $date, string $defaultCurrency): string
     {
         $cost = $this->parseNumber($record['cost'] ?? '0');
         $impressions = (int) round($this->parseNumber($record['impressions'] ?? '0'));
@@ -304,24 +306,7 @@ class GoogleAdsCsvService
             'avg_cpc' => $excelCpc,
         ];
 
-        $adCost = AdCost::query()
-            ->where('google_ads_campaign_id', $campaign->id)
-            ->whereDate('period_date', $date->toDateString())
-            ->first();
-
-        if ($adCost) {
-            $adCost->fill($attributes)->save();
-        } else {
-            $adCost = AdCost::query()->create([
-                'google_ads_campaign_id' => $campaign->id,
-                'period_date' => $date->toDateString(),
-                ...$attributes,
-            ]);
-        }
-
-        if ($cost > 0 && $adCost->store && ! $adCost->store->has_running_ads) {
-            $adCost->store->forceFill(['has_running_ads' => true])->save();
-        }
+        return $this->archive->importCost($campaign->id, $date->toDateString(), $attributes);
     }
 
     /**
@@ -502,7 +487,7 @@ class GoogleAdsCsvService
 
         $header = (string) file_get_contents($path, false, null, 0, 4);
 
-        return $header === "PK\x03\x04";
+        return in_array($header, ["PK\x03\x04", "\xD0\xCF\x11\xE0"], true);
     }
 
     /**

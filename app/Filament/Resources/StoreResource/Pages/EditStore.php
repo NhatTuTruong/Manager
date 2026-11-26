@@ -16,8 +16,8 @@ class EditStore extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            StoreResource::remindAction(),
-            DeleteAction::make(),
+            StoreResource::remindAction()->visible(fn (): bool => StoreResource::canEdit($this->getRecord())),
+            DeleteAction::make()->visible(fn (): bool => StoreResource::canDelete($this->getRecord())),
         ];
     }
 

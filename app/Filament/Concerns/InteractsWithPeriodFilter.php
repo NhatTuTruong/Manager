@@ -2,10 +2,16 @@
 
 namespace App\Filament\Concerns;
 
+use DateTimeImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Livewire\Attributes\Url;
 
 trait InteractsWithPeriodFilter
 {
+    #[Url(as: 'period', except: 'this_month')]
+    public string $selectedPeriod = 'this_month';
+
     public ?string $dateFrom = null;
 
     public ?string $dateUntil = null;
@@ -14,6 +20,11 @@ trait InteractsWithPeriodFilter
     {
         $this->dateFrom ??= now()->startOfMonth()->format('d/m/Y');
         $this->dateUntil ??= now()->endOfMonth()->format('d/m/Y');
+    }
+
+    public function updatedSelectedPeriod(): void
+    {
+        $this->resetTable();
     }
 
     public function updatedDateFrom(?string $value): void
@@ -28,14 +39,35 @@ trait InteractsWithPeriodFilter
         $this->resetTable();
     }
 
+    protected function applyPeriodFilter(Builder $query, string $dateColumn): Builder
+    {
+        if ($this->selectedPeriod === 'all') {
+            return $query;
+        }
+
+        return $query
+            ->whereDate($dateColumn, '>=', $this->periodFrom())
+            ->whereDate($dateColumn, '<=', $this->periodUntil());
+    }
+
     public function periodFrom(): Carbon
     {
-        return $this->parsePeriodDate($this->dateFrom, now()->startOfMonth())->startOfDay();
+        return match ($this->selectedPeriod) {
+            'today' => now()->startOfDay(),
+            'last_month' => now()->startOfMonth()->subMonth(),
+            'custom' => $this->parsePeriodDate($this->dateFrom, now()->startOfMonth())->startOfDay(),
+            default => now()->startOfMonth(),
+        };
     }
 
     public function periodUntil(): Carbon
     {
-        return $this->parsePeriodDate($this->dateUntil, now()->endOfMonth())->endOfDay();
+        return match ($this->selectedPeriod) {
+            'today' => now()->endOfDay(),
+            'last_month' => now()->startOfMonth()->subMonth()->endOfMonth(),
+            'custom' => $this->parsePeriodDate($this->dateUntil, now()->endOfMonth())->endOfDay(),
+            default => now()->endOfMonth(),
+        };
     }
 
     private function normalizePeriod(): void
@@ -55,22 +87,18 @@ trait InteractsWithPeriodFilter
     {
         $value = trim((string) $value);
 
-        if ($value === '') {
+        if (! preg_match('/^\d{1,4}[-\/]\d{1,2}[-\/]\d{1,4}$/D', $value)) {
             return $fallback->copy();
         }
 
         foreach (['d/m/Y', 'd-m-Y', 'Y-m-d'] as $format) {
-            $parsed = Carbon::createFromFormat('!'.$format, $value);
+            $parsed = DateTimeImmutable::createFromFormat('!'.$format, $value);
 
-            if ($parsed !== false) {
-                return $parsed;
+            if ($parsed && $parsed->format($format) === $value) {
+                return Carbon::instance($parsed);
             }
         }
 
-        try {
-            return Carbon::parse($value);
-        } catch (\Throwable) {
-            return $fallback->copy();
-        }
+        return $fallback->copy();
     }
 }

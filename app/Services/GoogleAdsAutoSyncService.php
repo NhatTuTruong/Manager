@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\GmailAccount;
 use App\Models\GoogleAdsAccount;
+use App\Support\Tenancy;
 use Throwable;
 
 class GoogleAdsAutoSyncService
@@ -20,6 +21,15 @@ class GoogleAdsAutoSyncService
      * @return array{files: int, costs: int, campaigns: int, skipped_other_account: int, skipped_unmapped: int, message: string}
      */
     public function sync(?array $accountIds = null): array
+    {
+        return Tenancy::ownOnly(fn (): array => $this->syncOwnAccounts($accountIds));
+    }
+
+    /**
+     * @param  list<int>|null  $accountIds
+     * @return array{files: int, costs: int, campaigns: int, skipped_other_account: int, skipped_unmapped: int, message: string}
+     */
+    private function syncOwnAccounts(?array $accountIds): array
     {
         $accounts = GoogleAdsAccount::query()
             ->where('is_active', true)

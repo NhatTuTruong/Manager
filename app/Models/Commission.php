@@ -3,12 +3,15 @@
 namespace App\Models;
 
 use App\Enums\CommissionStatus;
+use App\Models\Concerns\BelongsToOwner;
 use App\Services\CurrencyConverter;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Commission extends Model
 {
+    use BelongsToOwner;
+
     protected $fillable = [
         'store_id',
         'occurred_on',

@@ -4,13 +4,18 @@ namespace App\Filament\Resources;
 
 use App\Enums\AdCostSource;
 use App\Enums\NavGroup;
+use App\Filament\Concerns\RestrictsDataManagement;
+use App\Filament\Filters\StoreMappingFilter;
 use App\Filament\Resources\AdCostResource\Pages;
 use App\Models\AdCost;
+use App\Models\GoogleAdsAccount;
+use App\Support\Money;
 use BackedEnum;
+use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -18,14 +23,20 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 class AdCostResource extends Resource
 {
+    use RestrictsDataManagement;
+
     protected static ?string $model = AdCost::class;
 
+    protected static ?string $permissionKey = 'ad_costs';
     protected static ?string $navigationLabel = 'Chi phí Ads';
 
     protected static ?string $modelLabel = 'chi phí Ads';
@@ -63,25 +74,61 @@ class AdCostResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('store.name')->label('Store')->searchable()->sortable(),
+                TextColumn::make('campaign.account.name')->label('Tài khoản Google Ads')->placeholder('—')->searchable(),
                 TextColumn::make('campaign.name')->label('Campaign')->placeholder('—'),
                 TextColumn::make('period_date')->label('Ngày')->date('d/m/Y')->sortable(),
-                TextColumn::make('cost_usd')->label('Chi phí')->money('USD')->sortable(),
-                TextColumn::make('clicks')->label('Clicks')->numeric(),
-                TextColumn::make('impressions')->label('Số lượt hiển thị')->numeric(),
-                TextColumn::make('avg_cpc')->label('CPC Tr.bình')->numeric(decimalPlaces: 2),
+                TextColumn::make('cost_usd')->label('Chi phí')->formatStateUsing(Money::formatter())->sortable()
+                    ->summarize(Sum::make('total')->label('Tổng')->formatStateUsing(Money::formatter())),
+                TextColumn::make('clicks')->label('Clicks')->numeric()
+                    ->summarize(Sum::make('total')->label('Tổng')->numeric(decimalPlaces: 0)),
+                TextColumn::make('impressions')->label('Số lượt hiển thị')->numeric()
+                    ->summarize(Sum::make('total')->label('Tổng')->numeric(decimalPlaces: 0)),
+                TextColumn::make('avg_cpc')->label('CPC Tr.bình')->formatStateUsing(Money::currencyFormatter()),
                 TextColumn::make('source')->label('Nguồn')->badge(),
             ])
             ->filters([
                 SelectFilter::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload(),
+                SelectFilter::make('google_ads_account_id')
+                    ->label('Tài khoản Google Ads')
+                    ->options(fn (): array => GoogleAdsAccount::query()->orderBy('name')->pluck('name', 'id')->all())
+                    ->searchable()
+                    ->query(fn (Builder $query, array $data): Builder => blank($data['value'] ?? null)
+                        ? $query
+                        : $query->whereHas('campaign', fn (Builder $campaign): Builder => $campaign->where('google_ads_account_id', $data['value']))),
+                SelectFilter::make('google_ads_campaign_id')->label('Chiến Dịch')->relationship('campaign', 'name')->searchable()->preload(),
                 SelectFilter::make('source')->label('Nguồn')->options(AdCostSource::class),
+                StoreMappingFilter::make(),
             ])
             ->defaultSort('period_date', 'desc')
             ->recordActions([
-                EditAction::make(),
-                DeleteAction::make(),
+                EditAction::make()
+                    ->disabled(fn (AdCost $record): bool => $record->isMonthClosed())
+                    ->tooltip(fn (AdCost $record): ?string => $record->isMonthClosed() ? 'Tháng đã chốt, hãy mở lại để chỉnh sửa.' : null),
+                DeleteAction::make()
+                    ->disabled(fn (AdCost $record): bool => $record->isMonthClosed())
+                    ->tooltip(fn (AdCost $record): ?string => $record->isMonthClosed() ? 'Tháng đã chốt, hãy mở lại để xóa.' : null),
             ])
             ->toolbarActions([
-                BulkActionGroup::make([DeleteBulkAction::make()]),
+                BulkActionGroup::make([
+                    BulkAction::make('deleteSelected')
+                        ->label('Xóa đã chọn')
+                        ->visible(fn (): bool => static::userCanManageData())
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->requiresConfirmation()
+                        ->action(function (Collection $records): void {
+                            $openRecords = $records->filter(fn (AdCost $record): bool => ! $record->isMonthClosed());
+                            $closedCount = $records->count() - $openRecords->count();
+
+                            $openRecords->each->delete();
+
+                            Notification::make()
+                                ->title($closedCount > 0
+                                    ? "Đã xóa {$openRecords->count()} dòng; bỏ qua {$closedCount} dòng thuộc tháng đã chốt."
+                                    : "Đã xóa {$openRecords->count()} dòng.")
+                                ->success()
+                                ->send();
+                        }),
+                ]),
             ]);
     }
 

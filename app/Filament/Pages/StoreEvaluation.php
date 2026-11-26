@@ -8,6 +8,7 @@ use App\Filament\Concerns\InteractsWithPeriodFilter;
 use App\Filament\Resources\StoreResource;
 use App\Models\Store;
 use App\Services\StoreEvaluator;
+use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -15,11 +16,14 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Summarizers\Sum;
+use Filament\Tables\Columns\Summarizers\Summarizer;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 class StoreEvaluation extends Page implements HasTable
 {
@@ -35,6 +39,9 @@ class StoreEvaluation extends Page implements HasTable
     protected static ?string $title = 'Đánh giá hiệu quả Store';
 
     protected static ?int $navigationSort = 2;
+
+    /** Temporarily hidden from the sidebar; the page stays reachable by URL. */
+    protected static bool $shouldRegisterNavigation = false;
 
     public function content(Schema $schema): Schema
     {
@@ -59,21 +66,14 @@ class StoreEvaluation extends Page implements HasTable
 
     public function table(Table $table): Table
     {
-        $from = $this->periodFrom()->toDateString();
-        $until = $this->periodUntil()->toDateString();
-
         return $table
             ->query(
                 Store::query()
-                    ->withSum(['commissions as commissions_usd' => function ($query) use ($from, $until): void {
-                        $query->where('status', '!=', 'rejected')
-                            ->whereDate('occurred_on', '>=', $from)
-                            ->whereDate('occurred_on', '<=', $until);
-                    }], 'amount_usd')
-                    ->withSum(['adCosts as ads_usd' => function ($query) use ($from, $until): void {
-                        $query->whereDate('period_date', '>=', $from)
-                            ->whereDate('period_date', '<=', $until);
-                    }], 'cost_usd')
+                    ->withSum(['commissions as commissions_usd' => fn ($query) => $this->applyPeriodFilter(
+                        $query->where('status', '!=', 'rejected'),
+                        'occurred_on',
+                    )], 'amount_usd')
+                    ->withSum(['adCosts as ads_usd' => fn ($query) => $this->applyPeriodFilter($query, 'period_date')], 'cost_usd')
             )
             ->columns([
                 TextColumn::make('evaluation_status')
@@ -81,13 +81,19 @@ class StoreEvaluation extends Page implements HasTable
                     ->badge()
                     ->formatStateUsing(fn (?EvaluationStatus $state): string => $state ? $state->icon().' '.$state->getLabel() : 'Chưa đánh giá'),
                 TextColumn::make('name')->label('Store')->searchable()->url(fn (Store $record) => StoreResource::getUrl('edit', ['record' => $record])),
-                TextColumn::make('ads_usd')->money('USD')->label('Chi phí Ads'),
-                TextColumn::make('commissions_usd')->money('USD')->label('Hoa hồng'),
+                TextColumn::make('ads_usd')->formatStateUsing(Money::formatter())->label('Chi phí Ads')
+                    ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),
+                TextColumn::make('commissions_usd')->formatStateUsing(Money::formatter())->label('Hoa hồng')
+                    ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),
                 TextColumn::make('profit')
                     ->label('Lợi nhuận')
                     ->state(fn (Store $record): float => (float) $record->commissions_usd - (float) $record->ads_usd)
-                    ->money('USD')
-                    ->color(fn (Store $record): string => ((float) $record->commissions_usd - (float) $record->ads_usd) >= 0 ? 'success' : 'danger'),
+                    ->formatStateUsing(Money::formatter())
+                    ->color(fn (Store $record): string => ((float) $record->commissions_usd - (float) $record->ads_usd) >= 0 ? 'success' : 'danger')
+                    ->summarize(Summarizer::make('total')
+                        ->label('Tổng')
+                        ->formatStateUsing(Money::formatter())
+                        ->using(fn (QueryBuilder $query): float => round((float) $query->sum('commissions_usd') - (float) $query->sum('ads_usd'), 2))),
                 TextColumn::make('status')->label('Trạng thái')->badge(),
             ])
             ->filters([

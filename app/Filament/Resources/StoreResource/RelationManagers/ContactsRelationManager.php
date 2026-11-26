@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\StoreResource\RelationManagers;
 
 use App\Enums\ContactType;
+use App\Filament\Concerns\ChecksDataManagement;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -16,6 +17,8 @@ use Filament\Tables\Table;
 
 class ContactsRelationManager extends RelationManager
 {
+    use ChecksDataManagement;
+
     protected static string $relationship = 'contacts';
 
     protected static ?string $title = 'Gmail đối tác';
@@ -38,13 +41,13 @@ class ContactsRelationManager extends RelationManager
                 TextColumn::make('name')->label('Tên'),
                 TextColumn::make('email')->label('Email')->copyable(),
             ])
-            ->headerActions([CreateAction::make()])
+            ->headerActions([CreateAction::make()->visible(fn (): bool => static::userCanManageData())])
             ->recordActions([
-                EditAction::make(),
-                DeleteAction::make(),
+                EditAction::make()->visible(fn (): bool => static::userCanManageData()),
+                DeleteAction::make()->visible(fn (): bool => static::userCanManageData()),
             ])
             ->toolbarActions([
-                DeleteBulkAction::make(),
+                DeleteBulkAction::make()->visible(fn (): bool => static::userCanManageData()),
             ]);
     }
 }

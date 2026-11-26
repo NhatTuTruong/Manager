@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Enums\NavGroup;
+use App\Filament\Concerns\RestrictsDataManagement;
 use App\Filament\Resources\AffiliateNetworkResource\Pages;
 use App\Models\AffiliateNetwork;
 use BackedEnum;
@@ -23,7 +24,11 @@ use Filament\Tables\Table;
 
 class AffiliateNetworkResource extends Resource
 {
+    use RestrictsDataManagement;
+
     protected static ?string $model = AffiliateNetwork::class;
+
+    protected static ?string $permissionKey = 'affiliate_networks';
 
     protected static ?string $navigationLabel = 'Mạng lưới Affiliate';
 
@@ -66,11 +71,11 @@ class AffiliateNetworkResource extends Resource
             ])
             ->recordActions([
                 EditAction::make(),
-                DeleteAction::make(),
+                DeleteAction::make()->visible(fn (): bool => static::userCanManageData()),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()->visible(fn (): bool => static::userCanManageData()),
                 ]),
             ]);
     }

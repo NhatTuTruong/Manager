@@ -3,6 +3,9 @@
 namespace App\Filament\Resources\StoreResource\RelationManagers;
 
 use App\Enums\AdCostSource;
+use App\Filament\Concerns\ChecksDataManagement;
+use App\Models\AdCost;
+use App\Support\Money;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -16,6 +19,8 @@ use Filament\Tables\Table;
 
 class AdCostsRelationManager extends RelationManager
 {
+    use ChecksDataManagement;
+
     protected static string $relationship = 'adCosts';
 
     protected static ?string $title = 'Chi phí Ads';
@@ -39,17 +44,21 @@ class AdCostsRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('period_date')->label('Ngày')->date('d/m/Y')->sortable(),
-                TextColumn::make('cost_usd')->money('USD')->label('Chi phí'),
+                TextColumn::make('cost_usd')->formatStateUsing(Money::formatter())->label('Chi phí'),
                 TextColumn::make('clicks')->label('Clicks')->numeric(),
                 TextColumn::make('impressions')->label('Số lượt hiển thị')->numeric(),
-                TextColumn::make('avg_cpc')->label('CPC Tr.bình')->numeric(decimalPlaces: 2),
+                TextColumn::make('avg_cpc')->label('CPC Tr.bình')->formatStateUsing(Money::currencyFormatter()),
                 TextColumn::make('source')->label('Nguồn')->badge(),
             ])
             ->defaultSort('period_date', 'desc')
-            ->headerActions([CreateAction::make()])
+            ->headerActions([CreateAction::make()->visible(fn (): bool => static::userCanManageData())])
             ->recordActions([
-                EditAction::make(),
-                DeleteAction::make(),
+                EditAction::make()
+                    ->visible(fn (): bool => static::userCanManageData())
+                    ->disabled(fn (AdCost $record): bool => $record->isMonthClosed()),
+                DeleteAction::make()
+                    ->visible(fn (): bool => static::userCanManageData())
+                    ->disabled(fn (AdCost $record): bool => $record->isMonthClosed()),
             ]);
     }
 }

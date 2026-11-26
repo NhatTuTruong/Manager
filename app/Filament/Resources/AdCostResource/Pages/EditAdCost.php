@@ -12,6 +12,16 @@ class EditAdCost extends EditRecord
 
     protected function getHeaderActions(): array
     {
-        return [DeleteAction::make()];
+        return [
+            DeleteAction::make()
+                ->disabled(fn (): bool => $this->getRecord()->isMonthClosed()),
+        ];
+    }
+
+    protected function beforeSave(): void
+    {
+        if ($this->getRecord()->isMonthClosed()) {
+            $this->halt();
+        }
     }
 }

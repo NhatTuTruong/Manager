@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Enums\NavGroup;
 use App\Filament\Resources\StoreResource;
 use App\Models\Store;
+use App\Support\Money;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -20,6 +21,9 @@ use Illuminate\Database\Eloquent\Builder;
 class PaymentCalendar extends Page implements HasTable
 {
     use InteractsWithTable;
+    use \App\Filament\Concerns\ChecksSidebarPermission;
+
+    protected static ?string $permissionKey = 'payment_calendar';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDays;
 
@@ -54,7 +58,7 @@ class PaymentCalendar extends Page implements HasTable
                 TextColumn::make('outstanding')
                     ->label('Còn lại')
                     ->state(fn (Store $record): float => (float) $record->commissions_usd - (float) $record->payments_usd)
-                    ->money('USD'),
+                    ->formatStateUsing(Money::formatter()),
                 TextColumn::make('state')
                     ->label('Tình trạng')
                     ->badge()

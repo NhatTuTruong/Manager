@@ -2,21 +2,24 @@
 
 namespace Database\Seeders;
 
+use App\Enums\UserRole;
 use App\Models\User;
+use App\Support\Tenancy;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        User::query()->updateOrCreate(
+        $admin = User::query()->updateOrCreate(
             ['email' => 'admin@affmanager.test'],
             [
                 'name' => 'AFF Admin',
                 'password' => 'password',
+                'role' => UserRole::Admin->value,
             ],
         );
 
-        $this->call(AffManagerSeeder::class);
+        Tenancy::runAs($admin, fn () => $this->call(AffManagerSeeder::class));
     }
 }

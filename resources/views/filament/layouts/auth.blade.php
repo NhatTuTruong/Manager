@@ -19,7 +19,7 @@
                 </div>
                 <div class="aff-login__metric">
                     <span>Ads</span>
-                    <strong>Lãi & lỗ</strong>
+                    <strong>Doanh thu</strong>
                 </div>
             </div>
         </aside>

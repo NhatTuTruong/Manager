@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\EvaluationStatus;
 use App\Models\AppSetting;
 use App\Models\Store;
+use App\Support\Tenancy;
 
 class StoreEvaluator
 {
@@ -12,7 +13,7 @@ class StoreEvaluator
 
     public function evaluate(Store $store): EvaluationStatus
     {
-        $settings = AppSetting::current();
+        $settings = Tenancy::runAs($store->user_id, fn (): AppSetting => AppSetting::current());
         $data = $this->metrics->forStore($store);
         $profit = $data['estimated_profit'];
         $roi = $data['estimated_roi'];

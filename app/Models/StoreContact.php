@@ -3,11 +3,14 @@
 namespace App\Models;
 
 use App\Enums\ContactType;
+use App\Models\Concerns\BelongsToOwner;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StoreContact extends Model
 {
+    use BelongsToOwner;
+
     protected $fillable = [
         'store_id',
         'type',

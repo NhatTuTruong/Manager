@@ -7,6 +7,7 @@ use App\Enums\StoreStatus;
 use App\Filament\Resources\StoreResource;
 use App\Models\AppSetting;
 use App\Models\Store;
+use App\Support\Money;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -23,6 +24,9 @@ use Illuminate\Database\Eloquent\Builder;
 class NoOrders extends Page implements HasTable
 {
     use InteractsWithTable;
+    use \App\Filament\Concerns\ChecksSidebarPermission;
+
+    protected static ?string $permissionKey = 'no_orders';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedNoSymbol;
 
@@ -65,8 +69,8 @@ class NoOrders extends Page implements HasTable
                 TextColumn::make('days_without')
                     ->label('Số ngày')
                     ->state(fn (Store $record): int => (int) ($record->daysWithoutOrder() ?? 0)),
-                TextColumn::make('ads_usd')->money('USD')->label('Đã chạy Ads'),
-                TextColumn::make('commissions_usd')->money('USD')->label('Hoa hồng'),
+                TextColumn::make('ads_usd')->formatStateUsing(Money::formatter())->label('Đã chạy Ads'),
+                TextColumn::make('commissions_usd')->formatStateUsing(Money::formatter())->label('Hoa hồng'),
                 IconColumn::make('account_locked')->boolean()->label('Bị khóa'),
                 IconColumn::make('affiliate_link_changed')->boolean()->label('Đổi link'),
             ])

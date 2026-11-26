@@ -3,12 +3,15 @@
 namespace App\Models;
 
 use App\Enums\PaymentMethod;
+use App\Models\Concerns\BelongsToOwner;
 use App\Services\CurrencyConverter;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Payment extends Model
 {
+    use BelongsToOwner;
+
     protected $fillable = [
         'store_id',
         'paid_on',
@@ -49,7 +52,7 @@ class Payment extends Model
             $latest = $store->payments()->orderByDesc('paid_on')->first();
             $store->forceFill([
                 'last_payment_date' => $latest?->paid_on,
-            ])->saveQuietly();
+            ])->save();
         });
     }
 

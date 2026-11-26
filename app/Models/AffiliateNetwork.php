@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToOwner;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AffiliateNetwork extends Model
 {
+    use BelongsToOwner;
+
     protected $fillable = [
         'name',
         'website',

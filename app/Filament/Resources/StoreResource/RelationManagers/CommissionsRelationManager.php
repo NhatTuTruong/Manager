@@ -3,6 +3,9 @@
 namespace App\Filament\Resources\StoreResource\RelationManagers;
 
 use App\Enums\CommissionStatus;
+use App\Filament\Concerns\ChecksDataManagement;
+use App\Support\DisplayCurrency;
+use App\Support\Money;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -17,6 +20,8 @@ use Filament\Tables\Table;
 
 class CommissionsRelationManager extends RelationManager
 {
+    use ChecksDataManagement;
+
     protected static string $relationship = 'commissions';
 
     protected static ?string $title = 'Lịch sử hoa hồng';
@@ -39,15 +44,15 @@ class CommissionsRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('occurred_on')->label('Ngày phát sinh')->date('d/m/Y')->sortable(),
                 TextColumn::make('amount')->label('Số tiền')->money(fn ($record) => $record->currency),
-                TextColumn::make('amount_usd')->money('USD')->label('USD'),
+                TextColumn::make('amount_usd')->formatStateUsing(Money::formatter())->label(fn (): string => DisplayCurrency::current()),
                 TextColumn::make('status')->label('Trạng thái')->badge(),
                 TextColumn::make('order_reference')->label('Mã đơn')->toggleable(),
             ])
             ->defaultSort('occurred_on', 'desc')
-            ->headerActions([CreateAction::make()])
+            ->headerActions([CreateAction::make()->visible(fn (): bool => static::userCanManageData())])
             ->recordActions([
-                EditAction::make(),
-                DeleteAction::make(),
+                EditAction::make()->visible(fn (): bool => static::userCanManageData()),
+                DeleteAction::make()->visible(fn (): bool => static::userCanManageData()),
             ]);
     }
 }

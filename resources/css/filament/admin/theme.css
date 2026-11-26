@@ -89,8 +89,7 @@
 }
 
 .fi-sidebar-item.fi-active > .fi-sidebar-item-btn,
-.fi-sidebar-item.fi-active > a,
-.fi-sidebar-item.fi-active .fi-sidebar-item-btn {
+.fi-sidebar-item.fi-active > a {
     background: var(--aff-navy) !important;
     color: #f8fafc !important;
     box-shadow: none;
@@ -107,6 +106,38 @@
 .fi-sidebar-item.fi-active > a .fi-sidebar-item-icon,
 .fi-sidebar-item.fi-active > a .fi-sidebar-item-label {
     color: #f8fafc !important;
+}
+
+/* Child items under an open parent (e.g. Google Ads → Chiến Dịch / Chi phí Ads): dark background, white text. */
+.fi-sidebar-item.fi-active .fi-sidebar-sub-group-items .fi-sidebar-item > .fi-sidebar-item-btn,
+.fi-sidebar-item-has-active-child-items .fi-sidebar-sub-group-items .fi-sidebar-item > .fi-sidebar-item-btn {
+    background: var(--aff-navy) !important;
+}
+
+.fi-sidebar-item.fi-active .fi-sidebar-sub-group-items .fi-sidebar-item > .fi-sidebar-item-btn:hover,
+.fi-sidebar-item-has-active-child-items .fi-sidebar-sub-group-items .fi-sidebar-item > .fi-sidebar-item-btn:hover,
+.fi-sidebar-sub-group-items .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+    background: var(--aff-navy-2) !important;
+}
+
+.fi-sidebar-item.fi-active .fi-sidebar-sub-group-items .fi-sidebar-item-label,
+.fi-sidebar-item-has-active-child-items .fi-sidebar-sub-group-items .fi-sidebar-item-label {
+    color: #ffffff !important;
+    opacity: 0.85;
+}
+
+.fi-sidebar-sub-group-items .fi-sidebar-item.fi-active .fi-sidebar-item-label,
+.fi-sidebar-sub-group-items .fi-sidebar-item-btn:hover .fi-sidebar-item-label {
+    opacity: 1;
+}
+
+.fi-sidebar-item.fi-active .fi-sidebar-sub-group-items .fi-sidebar-item-grouped-border-part,
+.fi-sidebar-item-has-active-child-items .fi-sidebar-sub-group-items .fi-sidebar-item-grouped-border-part {
+    background: #cbd5e1 !important;
+}
+
+.fi-sidebar-sub-group-items .fi-sidebar-item.fi-active .fi-sidebar-item-grouped-border-part {
+    background: #ffffff !important;
 }
 
 .fi-sidebar-group-collapse-btn,
@@ -281,6 +312,49 @@
     font-weight: 800 !important;
     letter-spacing: -0.04em !important;
 }
+
+.fi-wi-stats-overview-stat.aff-stat {
+    background: linear-gradient(135deg, var(--aff-stat-from) 0%, var(--aff-stat-to) 100%) !important;
+    border-color: color-mix(in srgb, var(--aff-stat-accent) 22%, transparent) !important;
+    box-shadow: 0 12px 28px color-mix(in srgb, var(--aff-stat-accent) 12%, transparent) !important;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.fi-wi-stats-overview-stat.aff-stat:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 34px color-mix(in srgb, var(--aff-stat-accent) 20%, transparent) !important;
+}
+
+.fi-wi-stats-overview-stat.aff-stat::before {
+    background: var(--aff-stat-accent);
+}
+
+.aff-stat .fi-wi-stats-overview-stat-label-ctn > .fi-icon {
+    box-sizing: content-box;
+    padding: 0.4rem;
+    border-radius: 0.65rem;
+    color: var(--aff-stat-accent);
+    background: color-mix(in srgb, var(--aff-stat-accent) 14%, #ffffff);
+}
+
+.aff-stat .fi-wi-stats-overview-stat-label {
+    color: var(--aff-stat-ink);
+    font-weight: 600;
+}
+
+.aff-stat .fi-wi-stats-overview-stat-value {
+    color: var(--aff-stat-ink);
+}
+
+.aff-stat--blue { --aff-stat-from: #eff6ff; --aff-stat-to: #dbeafe; --aff-stat-accent: #2563eb; --aff-stat-ink: #1e3a8a; }
+.aff-stat--amber { --aff-stat-from: #fffbeb; --aff-stat-to: #fef3c7; --aff-stat-accent: #d97706; --aff-stat-ink: #78350f; }
+.aff-stat--green { --aff-stat-from: #f0fdf4; --aff-stat-to: #dcfce7; --aff-stat-accent: #16a34a; --aff-stat-ink: #14532d; }
+.aff-stat--teal { --aff-stat-from: #f0fdfa; --aff-stat-to: #ccfbf1; --aff-stat-accent: #0d9488; --aff-stat-ink: #134e4a; }
+.aff-stat--red { --aff-stat-from: #fef2f2; --aff-stat-to: #fee2e2; --aff-stat-accent: #dc2626; --aff-stat-ink: #7f1d1d; }
+.aff-stat--indigo { --aff-stat-from: #eef2ff; --aff-stat-to: #e0e7ff; --aff-stat-accent: #4f46e5; --aff-stat-ink: #312e81; }
+.aff-stat--orange { --aff-stat-from: #fff7ed; --aff-stat-to: #ffedd5; --aff-stat-accent: #ea580c; --aff-stat-ink: #7c2d12; }
+.aff-stat--sky { --aff-stat-from: #f0f9ff; --aff-stat-to: #e0f2fe; --aff-stat-accent: #0284c7; --aff-stat-ink: #0c4a6e; }
+.aff-stat--violet { --aff-stat-from: #f5f3ff; --aff-stat-to: #ede9fe; --aff-stat-accent: #7c3aed; --aff-stat-ink: #4c1d95; }
 
 .aff-auth-body .fi-simple-layout,
 .aff-auth-body .fi-simple-main-ctn,

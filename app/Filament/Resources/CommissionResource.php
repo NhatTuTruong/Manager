@@ -4,8 +4,11 @@ namespace App\Filament\Resources;
 
 use App\Enums\CommissionStatus;
 use App\Enums\NavGroup;
+use App\Filament\Concerns\RestrictsDataManagement;
 use App\Filament\Resources\CommissionResource\Pages;
 use App\Models\Commission;
+use App\Support\DisplayCurrency;
+use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -19,13 +22,18 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class CommissionResource extends Resource
 {
+    use RestrictsDataManagement;
+
     protected static ?string $model = Commission::class;
+
+    protected static ?string $permissionKey = 'commissions';
 
     protected static ?string $navigationLabel = 'Hoa hồng';
 
@@ -62,7 +70,8 @@ class CommissionResource extends Resource
                 TextColumn::make('occurred_on')->label('Ngày phát sinh')->date('d/m/Y')->sortable(),
                 TextColumn::make('period_month')->label('Tháng'),
                 TextColumn::make('amount')->label('Số tiền')->money(fn ($record) => $record->currency),
-                TextColumn::make('amount_usd')->money('USD')->sortable()->label('USD'),
+                TextColumn::make('amount_usd')->formatStateUsing(Money::formatter())->sortable()->label(fn (): string => DisplayCurrency::current())
+                    ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),
                 TextColumn::make('status')->label('Trạng thái')->badge(),
                 TextColumn::make('order_reference')->label('Mã đơn')->toggleable(),
             ])
@@ -73,10 +82,10 @@ class CommissionResource extends Resource
             ->defaultSort('occurred_on', 'desc')
             ->recordActions([
                 EditAction::make(),
-                DeleteAction::make(),
+                DeleteAction::make()->visible(fn (): bool => static::userCanManageData()),
             ])
             ->toolbarActions([
-                BulkActionGroup::make([DeleteBulkAction::make()]),
+                BulkActionGroup::make([DeleteBulkAction::make()->visible(fn (): bool => static::userCanManageData())]),
             ]);
     }
 

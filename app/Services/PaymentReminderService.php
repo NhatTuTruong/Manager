@@ -9,6 +9,7 @@ use App\Models\EmailLog;
 use App\Models\EmailTemplate;
 use App\Models\GmailAccount;
 use App\Models\Store;
+use App\Support\Tenancy;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -25,11 +26,11 @@ class PaymentReminderService
      */
     public function draft(Store $store): array
     {
-        $template = EmailTemplate::query()
+        $template = Tenancy::runAs($store->user_id, fn (): ?EmailTemplate => EmailTemplate::query()
             ->where('type', 'payment_reminder')
             ->where('is_default', true)
             ->first()
-            ?? EmailTemplate::query()->where('type', 'payment_reminder')->first();
+            ?? EmailTemplate::query()->where('type', 'payment_reminder')->first());
 
         $metrics = $this->metrics->forStore($store);
         $contact = $store->contacts()->orderByRaw("type = 'payment_support' desc")->first();
@@ -96,7 +97,7 @@ class PaymentReminderService
         $log->increment('attempt_count');
 
         try {
-            $account = GmailAccount::defaultActive();
+            $account = Tenancy::runAs($log->user_id, fn (): ?GmailAccount => GmailAccount::defaultActive());
 
             if ($account) {
                 $messageId = $this->gmail->send($account, $log->to_email, $log->subject, $log->body);

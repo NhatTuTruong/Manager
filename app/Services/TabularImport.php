@@ -214,6 +214,6 @@ class TabularImport
 
         $header = (string) file_get_contents($path, false, null, 0, 4);
 
-        return $header === "PK\x03\x04";
+        return in_array($header, ["PK\x03\x04", "\xD0\xCF\x11\xE0"], true);
     }
 }

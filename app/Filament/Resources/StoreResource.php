@@ -8,8 +8,10 @@ use App\Enums\EvaluationStatus;
 use App\Enums\NavGroup;
 use App\Enums\PaymentMethod;
 use App\Enums\StoreStatus;
+use App\Filament\Concerns\RestrictsDataManagement;
 use App\Filament\Resources\StoreResource\Pages;
 use App\Filament\Resources\StoreResource\RelationManagers;
+use App\Models\Currency;
 use App\Models\Store;
 use App\Services\PaymentReminderService;
 use App\Services\StoreMetricsService;
@@ -20,6 +22,7 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
@@ -28,20 +31,27 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 
 class StoreResource extends Resource
 {
+    use RestrictsDataManagement;
+
     protected static ?string $model = Store::class;
+
+    protected static ?string $permissionKey = 'stores';
 
     protected static ?string $navigationLabel = 'Store';
 
@@ -59,8 +69,8 @@ class StoreResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->components([
-            Section::make('Thông tin Store')
+        $sections = [
+            'store' => Section::make('Thông tin Store')
                 ->columns(2)
                 ->schema([
                     TextInput::make('name')->label('Tên Store')->required()->maxLength(255),
@@ -81,7 +91,7 @@ class StoreResource extends Resource
                         ]),
                     Textarea::make('affiliate_link')->label('Affiliate Link')->rows(2)->columnSpanFull(),
                 ]),
-            Section::make('Đăng nhập sàn')
+            'login' => Section::make('Đăng nhập sàn')
                 ->description('Link, email và mật khẩu đăng nhập mạng lưới Affiliate. Mật khẩu được mã hóa.')
                 ->columns(2)
                 ->schema([
@@ -96,21 +106,16 @@ class StoreResource extends Resource
                         ->label('Mật khẩu')
                         ->password()
                         ->revealable()
+                        ->hiddenOn('view')
                         ->dehydrated(fn (?string $state): bool => filled($state)),
                     TextInput::make('registration_email')->label('Gmail đăng ký')->email(),
                 ]),
-            Section::make('Hoa hồng & thanh toán')
+            'payment' => Section::make('Hoa hồng & thanh toán')
                 ->columns(2)
                 ->schema([
                     Select::make('currency')
                         ->label('Tiền tệ')
-                        ->options([
-                            'USD' => 'USD',
-                            'EUR' => 'EUR',
-                            'GBP' => 'GBP',
-                            'CAD' => 'CAD',
-                            'VND' => 'VND',
-                        ])
+                        ->options(Currency::STORE_OPTIONS)
                         ->default('USD')
                         ->required(),
                     TextInput::make('commission_rate')
@@ -137,20 +142,20 @@ class StoreResource extends Resource
                     DatePicker::make('next_payment_date')->label('Ngày thanh toán dự kiến'),
                     DatePicker::make('last_payment_date')->label('Ngày thanh toán gần nhất'),
                 ]),
-            Section::make('Đơn hàng')
+            'orders' => Section::make('Đơn hàng')
                 ->columns(2)
                 ->schema([
                     DatePicker::make('first_order_at')->label('Đơn đầu tiên'),
                     DatePicker::make('last_order_at')->label('Đơn gần nhất'),
                 ]),
-            Section::make('Ads & vận hành')
+            'operations' => Section::make('Ads & vận hành')
                 ->columns(3)
                 ->schema([
                     Toggle::make('has_running_ads')->label('Đang chạy Ads'),
                     Toggle::make('account_locked')->label('Tài khoản bị khóa'),
                     Toggle::make('affiliate_link_changed')->label('Affiliate Link đã đổi'),
                 ]),
-            Section::make('Nhắc thanh toán')
+            'reminders' => Section::make('Nhắc thanh toán')
                 ->columns(2)
                 ->schema([
                     Toggle::make('auto_reminder_enabled')
@@ -159,11 +164,19 @@ class StoreResource extends Resource
                     TextInput::make('reminder_day_1')->label('Ngày nhắc lần 1')->numeric()->minValue(1)->maxValue(31)->helperText('Ví dụ: 15'),
                     TextInput::make('reminder_day_2')->label('Ngày nhắc lần 2')->numeric()->minValue(1)->maxValue(31)->helperText('Ví dụ: 30'),
                 ]),
-            Section::make('Ghi chú')
+            'notes' => Section::make('Ghi chú')
                 ->schema([
                     Textarea::make('notes')->label('Ghi chú nội bộ')->rows(3)->columnSpanFull(),
                 ]),
-        ]);
+        ];
+
+        return $schema
+            ->columns(['default' => 1, 'lg' => 2])
+            ->components([
+                Group::make([$sections['store'], $sections['login'], $sections['orders']]),
+                Group::make([$sections['payment'], $sections['reminders'], $sections['operations']]),
+                $sections['notes']->columnSpanFull(),
+            ]);
     }
 
     public static function table(Table $table): Table
@@ -195,13 +208,18 @@ class StoreResource extends Resource
                 TernaryFilter::make('has_running_ads')->label('Đang chạy Ads'),
             ])
             ->recordActions([
-                static::remindAction(),
+                ViewAction::make()
+                    ->label('Xem chi tiết')
+                    ->modalHeading(fn (Store $record): string => 'Chi tiết Store: '.$record->name)
+                    ->modalWidth(Width::FiveExtraLarge)
+                    ->mutateRecordDataUsing(fn (array $data): array => Arr::except($data, ['login_password'])),
+                static::remindAction()->visible(fn (): bool => static::userCanManageData()),
                 EditAction::make(),
-                DeleteAction::make(),
+                DeleteAction::make()->visible(fn (): bool => static::userCanManageData()),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()->visible(fn (): bool => static::userCanManageData()),
                 ]),
             ])
             ->defaultSort('name');

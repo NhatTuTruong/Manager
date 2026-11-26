@@ -15,6 +15,10 @@ use Illuminate\Support\Facades\DB;
 
 class StoreMetricsService
 {
+    private const ADS_SPEND_WARNING_USD = 10.0;
+
+    private const ADS_SPEND_WARNING_VND = 250_000;
+
     /**
      * @return array{
      *     commissions_usd: float,
@@ -161,6 +165,64 @@ class StoreMetricsService
         return $keys;
     }
 
+    /** @return array<string, array{commissions: float, ads: float, profit: float}> */
+    public function performanceTrend(?Carbon $from, ?Carbon $until): array
+    {
+        $commissionsQuery = Commission::query()->where('status', '!=', CommissionStatus::Rejected);
+        $adsQuery = AdCost::query();
+        $allTime = $from === null || $until === null;
+
+        if (! $allTime) {
+            $commissionsQuery->whereDate('occurred_on', '>=', $from)->whereDate('occurred_on', '<=', $until);
+            $adsQuery->whereDate('period_date', '>=', $from)->whereDate('period_date', '<=', $until);
+        }
+
+        $commissions = $commissionsQuery
+            ->selectRaw('occurred_on, SUM(amount_usd) as total')
+            ->groupBy('occurred_on')
+            ->pluck('total', 'occurred_on');
+
+        $ads = $adsQuery
+            ->selectRaw('period_date, SUM(cost_usd) as total')
+            ->groupBy('period_date')
+            ->pluck('total', 'period_date');
+
+        if ($allTime) {
+            $dates = $commissions->keys()->concat($ads->keys());
+
+            if ($dates->isEmpty()) {
+                return [];
+            }
+
+            $from = Carbon::parse($dates->min());
+            $until = Carbon::parse($dates->max());
+        }
+
+        $byDay = ! $allTime && $from->diffInDays($until) < 62;
+        $keyFormat = $byDay ? 'Y-m-d' : 'Y-m';
+        $trend = [];
+
+        for ($date = $byDay ? $from->copy() : $from->copy()->startOfMonth(); $date <= $until; $byDay ? $date->addDay() : $date->addMonth()) {
+            $trend[$date->format($keyFormat)] = ['commissions' => 0.0, 'ads' => 0.0, 'profit' => 0.0];
+        }
+
+        $keyLength = $byDay ? 10 : 7;
+
+        foreach ($commissions as $date => $total) {
+            $trend[substr($date, 0, $keyLength)]['commissions'] += (float) $total;
+        }
+
+        foreach ($ads as $date => $total) {
+            $trend[substr($date, 0, $keyLength)]['ads'] += (float) $total;
+        }
+
+        foreach ($trend as &$bucket) {
+            $bucket['profit'] = round($bucket['commissions'] - $bucket['ads'], 2);
+        }
+
+        return $trend;
+    }
+
     /**
      * @return array{
      *     stores: int,
@@ -173,18 +235,27 @@ class StoreMetricsService
      *     estimated_profit: float
      * }
      */
-    public function dashboardTotals(): array
+    public function dashboardTotals(?Carbon $from = null, ?Carbon $until = null): array
     {
-        $commissions = (float) Commission::query()
-            ->where('status', '!=', CommissionStatus::Rejected)
-            ->sum('amount_usd');
-        $paid = (float) Payment::query()->sum('amount_usd');
-        $ads = (float) AdCost::query()->sum('cost_usd');
+        $commissionsQuery = Commission::query()->where('status', '!=', CommissionStatus::Rejected);
+        $paymentsQuery = Payment::query();
+        $adsQuery = AdCost::query();
+
+        if ($from && $until) {
+            $commissionsQuery->whereDate('occurred_on', '>=', $from)->whereDate('occurred_on', '<=', $until);
+            $paymentsQuery->whereDate('paid_on', '>=', $from)->whereDate('paid_on', '<=', $until);
+            $adsQuery->whereDate('period_date', '>=', $from)->whereDate('period_date', '<=', $until);
+        }
+
+        $commissions = (float) $commissionsQuery->sum('amount_usd');
+        $paid = (float) $paymentsQuery->sum('amount_usd');
+        $ads = (float) $adsQuery->sum('cost_usd');
+        $adsStores = $adsQuery->where('cost_usd', '>', 0)->distinct()->count('store_id');
 
         return [
             'stores' => Store::query()->count(),
             'active_stores' => Store::query()->where('status', 'active')->count(),
-            'ads_stores' => Store::query()->where('has_running_ads', true)->count(),
+            'ads_stores' => $adsStores,
             'commissions' => $commissions,
             'paid' => $paid,
             'unpaid' => round($commissions - $paid, 2),
@@ -227,11 +298,37 @@ class StoreMetricsService
                 ];
             });
 
-        $this->forAllStores()->each(function (array $row) use (&$items, $settings): void {
+        $vndSpendByStore = AdCost::query()
+            ->where('currency', 'VND')
+            ->selectRaw('store_id, SUM(cost) as total')
+            ->groupBy('store_id')
+            ->pluck('total', 'store_id');
+
+        $this->forAllStores()->each(function (array $row) use (&$items, $settings, $vndSpendByStore): void {
             /** @var Store $store */
             $store = $row['store'];
 
-            if ($row['estimated_profit'] <= - (float) $settings->loss_warning_usd) {
+            $adsSpendVnd = round((float) $vndSpendByStore->get($store->getKey(), 0), 2);
+            $exceedsVndThreshold = $adsSpendVnd > self::ADS_SPEND_WARNING_VND;
+
+            if ($exceedsVndThreshold || round($row['ads_usd'], 2) > self::ADS_SPEND_WARNING_USD) {
+                $spendOverThreshold = $exceedsVndThreshold
+                    ? number_format($adsSpendVnd, 0, ',', '.').' ₫ vượt ngưỡng '.number_format(self::ADS_SPEND_WARNING_VND, 0, ',', '.').' ₫'
+                    : Money::usd($row['ads_usd']).' vượt ngưỡng '.Money::usd(self::ADS_SPEND_WARNING_USD);
+                $campaignAdvice = $row['estimated_profit'] > 0
+                    ? 'Cân nhắc chạy tiếp nếu lợi nhuận đạt mục tiêu.'
+                    : 'Kiểm tra và cân nhắc tạm dừng campaign.';
+
+                $items[] = [
+                    'type' => 'ads_spend_threshold',
+                    'color' => 'warning',
+                    'title' => 'Chi phí Ads tích lũy '.$spendOverThreshold.'. Lợi nhuận tạm tính: '
+                        .Money::usd($row['estimated_profit']).'. '.$campaignAdvice,
+                    'store' => $store,
+                ];
+            }
+
+            if ($row['estimated_profit'] <= -(float) $settings->loss_warning_usd) {
                 $items[] = [
                     'type' => 'losing',
                     'color' => 'danger',

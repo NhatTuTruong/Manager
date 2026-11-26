@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToOwner;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 
 class GmailAccount extends Model
 {
+    use BelongsToOwner;
+
     protected $fillable = [
         'email',
         'name',
@@ -36,10 +39,15 @@ class GmailAccount extends Model
         return $this->hasMany(EmailLog::class);
     }
 
+    public static function isPersonalToOwner(): bool
+    {
+        return true;
+    }
+
     public function markAsDefault(): void
     {
         DB::transaction(function (): void {
-            static::query()->whereKeyNot($this->id)->update(['is_default' => false]);
+            static::query()->where('user_id', $this->user_id)->whereKeyNot($this->id)->update(['is_default' => false]);
             $this->forceFill(['is_default' => true, 'is_active' => true])->save();
         });
     }

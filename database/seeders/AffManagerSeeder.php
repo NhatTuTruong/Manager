@@ -84,8 +84,8 @@ TXT,
 
         $stores = [
             [
-                'name' => 'NIIMBOT',
-                'website' => 'https://niimbot.com',
+                'name' => 'SofaBaton',
+                'website' => 'https://sofabaton.com',
                 'network' => 'Impact',
                 'rate' => 15,
                 'term' => 30,
@@ -93,11 +93,11 @@ TXT,
                 'ads' => true,
                 'next' => now()->addDays(8),
                 'last_order' => now()->subDays(3),
-                'email' => 'aff@niimbot.com',
+                'email' => 'aff@sofabaton.com',
             ],
             [
-                'name' => 'SIHOO',
-                'website' => 'https://sihoo.com',
+                'name' => 'Reytel',
+                'website' => 'https://reytel.com',
                 'network' => 'CJ',
                 'rate' => 12,
                 'term' => 30,
@@ -105,11 +105,11 @@ TXT,
                 'ads' => true,
                 'next' => now()->addDays(3),
                 'last_order' => now()->subDays(5),
-                'email' => 'partners@sihoo.com',
+                'email' => 'partners@reytel.com',
             ],
             [
-                'name' => 'EarPeace',
-                'website' => 'https://earpeace.com',
+                'name' => 'Ufree',
+                'website' => 'https://ufree.com',
                 'network' => 'GoAffPro',
                 'rate' => 20,
                 'term' => 45,
@@ -117,11 +117,11 @@ TXT,
                 'ads' => true,
                 'next' => now()->subDays(4),
                 'last_order' => now()->subDays(10),
-                'email' => 'affiliates@earpeace.com',
+                'email' => 'affiliates@ufree.com',
             ],
             [
-                'name' => 'MimiBelt',
-                'website' => 'https://mimibelt.com',
+                'name' => 'Pet Passion',
+                'website' => 'https://petpassion.com',
                 'network' => 'Impact',
                 'rate' => 10,
                 'term' => 30,
@@ -129,11 +129,11 @@ TXT,
                 'ads' => true,
                 'next' => now()->addDays(20),
                 'last_order' => now()->subDays(12),
-                'email' => 'aff@mimibelt.com',
+                'email' => 'aff@petpassion.com',
             ],
             [
-                'name' => 'QuietBrand',
-                'website' => 'https://quietbrand.example',
+                'name' => 'Kinguin',
+                'website' => 'https://kinguin.net',
                 'network' => 'ShareASale',
                 'rate' => 8,
                 'term' => 60,
@@ -141,11 +141,11 @@ TXT,
                 'ads' => true,
                 'next' => null,
                 'last_order' => null,
-                'email' => 'hello@quietbrand.example',
+                'email' => 'hello@kinguin.net',
             ],
             [
-                'name' => 'AwinHome',
-                'website' => 'https://awinhome.example',
+                'name' => 'Voisson',
+                'website' => 'https://voisson.com',
                 'network' => 'Awin',
                 'rate' => 10,
                 'term' => 30,
@@ -153,7 +153,7 @@ TXT,
                 'ads' => false,
                 'next' => now()->subDays(20),
                 'last_order' => now()->subDays(40),
-                'email' => 'aff@awinhome.example',
+                'email' => 'aff@voisson.com',
             ],
         ];
 
@@ -205,42 +205,42 @@ TXT,
             $created[$item['name']] = $store;
         }
 
-        $this->seedFinancials($created['NIIMBOT'], [
+        $this->seedFinancials($created['SofaBaton'], [
             'commissions' => [90, 80, 90, 90],
             'paid' => [300],
             'ads' => [50, 50, 50, 50],
             'clicks' => 1500,
         ]);
 
-        $this->seedFinancials($created['SIHOO'], [
+        $this->seedFinancials($created['Reytel'], [
             'commissions' => [70, 80, 70, 80],
             'paid' => [100],
             'ads' => [40, 45, 40, 45],
             'clicks' => 900,
         ]);
 
-        $this->seedFinancials($created['EarPeace'], [
+        $this->seedFinancials($created['Ufree'], [
             'commissions' => [40, 50, 50, 60],
             'paid' => [],
             'ads' => [20, 25, 25, 30],
             'clicks' => 600,
         ]);
 
-        $this->seedFinancials($created['MimiBelt'], [
+        $this->seedFinancials($created['Pet Passion'], [
             'commissions' => [20, 25, 25, 30],
             'paid' => [150],
             'ads' => [70, 80, 70, 80],
             'clicks' => 1200,
         ]);
 
-        $this->seedFinancials($created['QuietBrand'], [
+        $this->seedFinancials($created['Kinguin'], [
             'commissions' => [],
             'paid' => [],
             'ads' => [20, 20, 15, 15],
             'clicks' => 400,
         ]);
 
-        $this->seedFinancials($created['AwinHome'], [
+        $this->seedFinancials($created['Voisson'], [
             'commissions' => [40, 30, 0, 0],
             'paid' => [40],
             'ads' => [0, 0, 0, 0],

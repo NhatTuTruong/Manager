@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Enums\NavGroup;
+use App\Filament\Concerns\RestrictsDataManagement;
 use App\Filament\Resources\EmailTemplateResource\Pages;
 use App\Models\EmailTemplate;
 use BackedEnum;
@@ -22,8 +23,11 @@ use Filament\Tables\Table;
 
 class EmailTemplateResource extends Resource
 {
+    use RestrictsDataManagement;
+
     protected static ?string $model = EmailTemplate::class;
 
+    protected static ?string $permissionKey = 'email_templates';
     protected static ?string $navigationLabel = 'Mẫu email';
 
     protected static ?string $navigationParentItem = 'Kết nối Gmail';
@@ -73,7 +77,7 @@ class EmailTemplateResource extends Resource
             ])
             ->recordActions([
                 EditAction::make(),
-                DeleteAction::make(),
+                DeleteAction::make()->visible(fn (): bool => static::userCanManageData()),
             ]);
     }
 

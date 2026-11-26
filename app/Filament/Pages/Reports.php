@@ -10,6 +10,10 @@ use Filament\Support\Icons\Heroicon;
 
 class Reports extends Page
 {
+    use \App\Filament\Concerns\ChecksSidebarPermission;
+
+    protected static ?string $permissionKey = 'reports';
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChartBarSquare;
 
     protected static string|\UnitEnum|null $navigationGroup = NavGroup::Insights;

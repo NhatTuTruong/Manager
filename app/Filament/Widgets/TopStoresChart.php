@@ -2,11 +2,15 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Concerns\InteractsWithDashboardPeriod;
 use App\Services\StoreMetricsService;
+use App\Support\DisplayCurrency;
 use Filament\Widgets\ChartWidget;
 
 class TopStoresChart extends ChartWidget
 {
+    use InteractsWithDashboardPeriod;
+
     protected static ?int $sort = 3;
 
     protected ?string $heading = 'Top Store có lợi nhuận cao nhất';
@@ -26,7 +30,8 @@ class TopStoresChart extends ChartWidget
     protected function getData(): array
     {
         $rows = app(StoreMetricsService::class)
-            ->forAllStores()
+            ->forAllStores(...$this->dashboardPeriod())
+            ->filter(fn (array $row): bool => $row['estimated_profit'] > 0)
             ->sortByDesc('estimated_profit')
             ->take(10)
             ->values();
@@ -34,8 +39,8 @@ class TopStoresChart extends ChartWidget
         return [
             'datasets' => [
                 [
-                    'label' => 'LN tạm tính (USD)',
-                    'data' => $rows->pluck('estimated_profit')->all(),
+                    'label' => 'LN tạm tính ('.DisplayCurrency::current().')',
+                    'data' => $rows->map(fn (array $row): float => DisplayCurrency::fromUsd($row['estimated_profit']))->all(),
                     'backgroundColor' => '#10b981',
                 ],
             ],

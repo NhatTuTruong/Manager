@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToOwner;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class GoogleAdsCampaign extends Model
 {
+    use BelongsToOwner;
+
     protected $fillable = [
         'google_ads_account_id',
         'store_id',
@@ -37,5 +40,10 @@ class GoogleAdsCampaign extends Model
     public function adCosts(): HasMany
     {
         return $this->hasMany(AdCost::class);
+    }
+
+    public function storeCampaigns(): HasMany
+    {
+        return $this->hasMany(self::class, 'store_id', 'store_id');
     }
 }

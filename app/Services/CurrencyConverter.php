@@ -2,11 +2,17 @@
 
 namespace App\Services;
 
+use App\Models\AppSetting;
 use App\Models\Currency;
+use App\Support\Tenancy;
 use Illuminate\Support\Facades\Cache;
 
 class CurrencyConverter
 {
+    public const USD_RATES_CACHE_KEY = 'currency_usd_rates';
+
+    private ?float $usdVndRate = null;
+
     public function toUsd(float $amount, string $code = 'USD'): float
     {
         $code = strtoupper($code);
@@ -20,6 +26,9 @@ class CurrencyConverter
         return round($amount * $rate, 2);
     }
 
+    /**
+     * Value of one unit of the given currency in USD.
+     */
     public function rate(string $code): float
     {
         $code = strtoupper($code);
@@ -28,10 +37,33 @@ class CurrencyConverter
             return 1.0;
         }
 
-        $rates = Cache::remember('currency_usd_rates', 3600, function () {
+        if ($code === 'VND') {
+            return 1 / $this->usdVndRate();
+        }
+
+        $rates = Cache::remember(self::ratesCacheKey(), 3600, function () {
             return Currency::query()->pluck('usd_rate', 'code')->all();
         });
 
         return (float) ($rates[$code] ?? 1);
+    }
+
+    /** Exchange rates are per user, so each owner gets their own cache entry. */
+    public static function ratesCacheKey(?int $userId = null): string
+    {
+        return self::USD_RATES_CACHE_KEY.':'.($userId ?? Tenancy::id() ?? 'guest');
+    }
+
+    /**
+     * How many VNĐ one USD is worth, as configured on the Settings page.
+     */
+    public function usdVndRate(): float
+    {
+        if ($this->usdVndRate === null) {
+            $rate = (float) AppSetting::current()->usd_vnd_rate;
+            $this->usdVndRate = $rate > 0 ? $rate : (float) AppSetting::DEFAULT_USD_VND_RATE;
+        }
+
+        return $this->usdVndRate;
     }
 }

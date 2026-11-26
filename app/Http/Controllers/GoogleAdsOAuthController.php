@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AppSetting;
 use App\Models\GoogleAdsAccount;
 use App\Services\GoogleAdsApiClient;
+use App\Support\Tenancy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -76,7 +77,7 @@ class GoogleAdsOAuthController extends Controller
                 'google_ads_connected_at' => now(),
             ])->save();
 
-            $this->importAccessibleAccounts($api, $settings);
+            Tenancy::ownOnly(fn () => $this->importAccessibleAccounts($api, $settings));
         } catch (Throwable $exception) {
             return redirect('/google-ads-connection')->with('error', $exception->getMessage());
         }

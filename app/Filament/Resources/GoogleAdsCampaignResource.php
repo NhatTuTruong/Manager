@@ -3,10 +3,15 @@
 namespace App\Filament\Resources;
 
 use App\Enums\NavGroup;
+use App\Filament\Concerns\RestrictsDataManagement;
+use App\Filament\Filters\StoreMappingFilter;
 use App\Filament\Resources\GoogleAdsCampaignResource\Pages;
 use App\Models\GoogleAdsCampaign;
+use App\Support\Money;
 use BackedEnum;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -15,20 +20,21 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
 
 class GoogleAdsCampaignResource extends Resource
 {
+    use RestrictsDataManagement;
+
     protected static ?string $model = GoogleAdsCampaign::class;
 
-    protected static ?string $navigationLabel = 'Campaign';
+    protected static ?string $permissionKey = 'google_ads_campaigns';
+    protected static ?string $navigationLabel = 'Chiến Dịch';
 
-    protected static ?string $modelLabel = 'Campaign';
+    protected static ?string $modelLabel = 'Chiến Dịch';
 
-    protected static ?string $pluralModelLabel = 'Campaign';
+    protected static ?string $pluralModelLabel = 'Chiến Dịch';
 
     protected static ?string $navigationParentItem = 'Google Ads';
 
@@ -53,12 +59,6 @@ class GoogleAdsCampaignResource extends Resource
                         'paused' => 'Tạm dừng',
                         'removed' => 'Đã xóa',
                     ])->default('enabled'),
-                    TextInput::make('allocation_percent')
-                        ->label('Tỷ lệ phân bổ')
-                        ->numeric()
-                        ->default(100)
-                        ->suffix('%')
-                        ->helperText('Dùng khi nhiều Campaign chung một Store, tổng nên = 100%.'),
                 ]),
         ]);
     }
@@ -70,7 +70,15 @@ class GoogleAdsCampaignResource extends Resource
                 TextColumn::make('name')->label('Tên Campaign')->searchable(),
                 TextColumn::make('account.name')->label('Tài khoản Google Ads'),
                 TextColumn::make('store.name')->label('Store')->placeholder('Chưa gắn Store')->badge(),
-                TextColumn::make('allocation_percent')->label('Tỷ lệ phân bổ')->suffix('%'),
+                TextColumn::make('ad_costs_sum_cost_usd')
+                    ->label('Chi phí Ads')
+                    ->formatStateUsing(Money::formatter())
+                    ->sortable(),
+                TextColumn::make('store_campaigns_count')
+                    ->label('Tỷ lệ phân bổ')
+                    ->formatStateUsing(fn (mixed $state, GoogleAdsCampaign $record): string => $record->store_id === null
+                        ? '—'
+                        : number_format(100 / max((int) $state, 1), 2, '.', '').'%'),
                 TextColumn::make('status')->label('Trạng thái')->badge()->formatStateUsing(fn (?string $state): string => match ($state) {
                     'enabled' => 'Đang bật',
                     'paused' => 'Tạm dừng',
@@ -81,14 +89,22 @@ class GoogleAdsCampaignResource extends Resource
             ->filters([
                 SelectFilter::make('store_id')->label('Store')->relationship('store', 'name'),
                 SelectFilter::make('google_ads_account_id')->label('Tài khoản Google Ads')->relationship('account', 'name'),
-                Filter::make('unmapped')
-                    ->label('Chưa gắn Store')
-                    ->query(fn (Builder $query): Builder => $query->whereNull('store_id'))
-                    ->toggle(),
+                StoreMappingFilter::make(),
             ])
+            ->recordUrl(fn (GoogleAdsCampaign $record): string => AdCostResource::getUrl('index', [
+                'period' => 'all',
+                'filters' => ['google_ads_campaign_id' => ['value' => $record->getKey()]],
+            ]))
             ->recordActions([
                 EditAction::make(),
-                DeleteAction::make(),
+                DeleteAction::make()->visible(fn (): bool => static::userCanManageData()),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make()
+                        ->label('Xóa hàng loạt')
+                        ->visible(fn (): bool => static::userCanManageData()),
+                ]),
             ]);
     }
 

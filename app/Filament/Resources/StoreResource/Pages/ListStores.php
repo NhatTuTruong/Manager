@@ -4,6 +4,9 @@ namespace App\Filament\Resources\StoreResource\Pages;
 
 use App\Filament\Resources\StoreResource;
 use App\Models\Store;
+use App\Models\User;
+use Filament\Facades\Filament;
+use App\Services\DataImportService;
 use App\Services\StoreCsvService;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
@@ -56,8 +59,17 @@ class ListStores extends ListRecords
                         fclose($out);
                     }, 'stores.csv');
                 }),
-            Action::make('import')
+            self::importAction(),
+            CreateAction::make(),
+        ];
+    }
+
+    public static function importAction(): Action
+    {
+        return Action::make('import')
                 ->label('Nhập CSV')
+                ->visible(fn (): bool => (Filament::auth()->user() instanceof User)
+                    && Filament::auth()->user()->canManageData())
                 ->modalHeading('Nhập CSV')
                 ->modalSubmitActionLabel('Nhập')
                 ->icon(Heroicon::OutlinedArrowUpTray)
@@ -77,12 +89,12 @@ class ListStores extends ListRecords
                             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                             'application/octet-stream',
                         ])
-                        ->disk('local')
-                        ->directory('imports')
+                        ->storeFiles(false)
                         ->required(),
                 ])
-                ->action(function (array $data, StoreCsvService $csv): void {
-                    $count = $csv->importUploaded($data['file'] ?? null);
+                ->action(function (array $data, StoreCsvService $csv, DataImportService $history): void {
+                    $file = $data['file'];
+                    $count = $history->run('stores', $history->filename($file), fn (): int => $csv->importUploaded($file));
 
                     if ($count === 0) {
                         Notification::make()
@@ -98,8 +110,6 @@ class ListStores extends ListRecords
                         ->title("Đã nhập {$count} Store")
                         ->success()
                         ->send();
-                }),
-            CreateAction::make(),
-        ];
+                });
     }
 }

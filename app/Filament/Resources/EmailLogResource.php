@@ -6,6 +6,7 @@ use App\Enums\EmailLogStatus;
 use App\Enums\EmailProvider;
 use App\Enums\EmailTrigger;
 use App\Enums\NavGroup;
+use App\Filament\Concerns\ChecksDataManagement;
 use App\Filament\Resources\EmailLogResource\Pages;
 use App\Models\EmailLog;
 use App\Services\PaymentReminderService;
@@ -24,6 +25,11 @@ use Throwable;
 
 class EmailLogResource extends Resource
 {
+    use ChecksDataManagement;
+    use \App\Filament\Concerns\ChecksSidebarPermission;
+
+    protected static ?string $permissionKey = 'email_logs';
+
     protected static ?string $model = EmailLog::class;
 
     protected static ?string $navigationLabel = 'Lịch sử email';
@@ -91,7 +97,8 @@ class EmailLogResource extends Resource
                 Action::make('sendNow')
                     ->label('Gửi ngay')
                     ->icon(Heroicon::OutlinedPaperAirplane)
-                    ->visible(fn (EmailLog $record): bool => in_array($record->status, [EmailLogStatus::Scheduled, EmailLogStatus::Failed], true))
+                    ->visible(fn (EmailLog $record): bool => static::userCanManageData()
+                        && in_array($record->status, [EmailLogStatus::Scheduled, EmailLogStatus::Failed], true))
                     ->requiresConfirmation()
                     ->action(function (EmailLog $record): void {
                         try {

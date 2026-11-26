@@ -3,6 +3,9 @@
 namespace App\Filament\Resources\StoreResource\RelationManagers;
 
 use App\Enums\PaymentMethod;
+use App\Filament\Concerns\ChecksDataManagement;
+use App\Support\DisplayCurrency;
+use App\Support\Money;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -18,6 +21,8 @@ use Filament\Tables\Table;
 
 class PaymentsRelationManager extends RelationManager
 {
+    use ChecksDataManagement;
+
     protected static string $relationship = 'payments';
 
     protected static ?string $title = 'Lịch sử thanh toán';
@@ -41,15 +46,15 @@ class PaymentsRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('paid_on')->label('Ngày nhận')->date('d/m/Y')->sortable(),
                 TextColumn::make('amount')->label('Số tiền')->money(fn ($record) => $record->currency),
-                TextColumn::make('amount_usd')->money('USD')->label('USD'),
+                TextColumn::make('amount_usd')->formatStateUsing(Money::formatter())->label(fn (): string => DisplayCurrency::current()),
                 TextColumn::make('method')->label('Phương thức')->badge(),
                 TextColumn::make('reference')->label('Mã tham chiếu'),
             ])
             ->defaultSort('paid_on', 'desc')
-            ->headerActions([CreateAction::make()])
+            ->headerActions([CreateAction::make()->visible(fn (): bool => static::userCanManageData())])
             ->recordActions([
-                EditAction::make(),
-                DeleteAction::make(),
+                EditAction::make()->visible(fn (): bool => static::userCanManageData()),
+                DeleteAction::make()->visible(fn (): bool => static::userCanManageData()),
             ]);
     }
 }

@@ -5,14 +5,19 @@ namespace App\Models;
 use App\Enums\EvaluationStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\StoreStatus;
+use App\Models\Concerns\BelongsToOwner;
+use App\Services\AdCostArchiveService;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 class Store extends Model
 {
+    use BelongsToOwner;
+
     protected $fillable = [
         'name',
         'website',
@@ -60,6 +65,19 @@ class Store extends Model
             'account_locked' => 'boolean',
             'affiliate_link_changed' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (Store $store): void {
+            $hasClosedCosts = $store->adCosts()
+                ->whereIn('period_month', app(AdCostArchiveService::class)->closedMonthsQuery($store->user_id))
+                ->exists();
+
+            if ($hasClosedCosts) {
+                throw ValidationException::withMessages(['store' => 'Store có chi phí Ads đã chốt. Hãy mở lại tháng trước khi xóa Store.']);
+            }
+        });
     }
 
     public function network(): BelongsTo

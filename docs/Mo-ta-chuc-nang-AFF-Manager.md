@@ -43,7 +43,7 @@ Giao diện quản trị tiếng Việt, thiết kế cho công việc hằng ng
 | **Tài chính** | Hoa hồng, thanh toán, lịch thanh toán |
 | **Quảng cáo** | Tài khoản Google Ads, Campaign, chi phí Ads |
 | **Tự động hóa** | Mẫu email Gmail, lịch sử gửi email |
-| **Phân tích** | Lãi & lỗ, đánh giá Store, Store chưa có đơn, báo cáo |
+| **Phân tích** | Doanh thu, đánh giá Store, Store chưa có đơn, báo cáo |
 | **Hệ thống** | Cài đặt ngưỡng, tiền tệ, lịch nhắc |
 
 ---
@@ -242,7 +242,7 @@ Loại mẫu: nhắc thanh toán, theo dõi, khác. Có thể đặt một mẫu
 
 ## 11. Phân tích hiệu quả
 
-### 11.1. Lãi & lỗ
+### 11.1. Doanh thu
 
 Bảng từng Store:
 
@@ -304,7 +304,7 @@ Người quản trị tự chỉnh, không cần sửa code:
 ## 14. Lợi ích khi vận hành hằng ngày
 
 1. **Không còn Excel rời rạc** — Store, hoa hồng, Ads, thanh toán nằm cùng một hệ thống.  
-2. **Biết ngay Store nào lỗ Ads** — Dashboard và trang Lãi & lỗ cập nhật theo số đã nhập.  
+2. **Biết ngay Store nào lỗ Ads** — Dashboard và trang Doanh thu cập nhật theo số đã nhập.  
 3. **Thu tiền đúng hạn hơn** — lịch thanh toán + email nhắc theo mẫu.  
 4. **Quyết định Ads có căn cứ** — nhãn Đẩy mạnh / Duy trì / Ngừng chạy theo ROI và mức lỗ.  
 5. **Nhập liệu nhanh** — CSV cho Store, hoa hồng, thanh toán; Excel (.xlsx) cho báo cáo Google Ads; lọc/tìm kiếm trên mọi bảng.  

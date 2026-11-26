@@ -3,8 +3,11 @@
 namespace App\Filament\Actions;
 
 use App\Models\GoogleAdsAccount;
+use App\Models\User;
+use App\Services\DataImportService;
 use App\Services\GoogleAdsCsvService;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
@@ -17,6 +20,8 @@ class ImportGoogleAdsCsvAction
     {
         return Action::make('importGoogleAdsCsv')
             ->label('Nhập Excel Google Ads')
+            ->visible(fn (): bool => (Filament::auth()->user() instanceof User)
+                && Filament::auth()->user()->canManageData())
             ->icon(Heroicon::OutlinedArrowUpTray)
             ->schema([
                 FileUpload::make('file')
@@ -29,8 +34,7 @@ class ImportGoogleAdsCsvAction
                         'text/csv',
                         'text/plain',
                     ])
-                    ->disk('local')
-                    ->directory('imports')
+                    ->storeFiles(false)
                     ->required(),
                 Select::make('google_ads_account_id')
                     ->label('Tài khoản Google Ads')
@@ -41,12 +45,13 @@ class ImportGoogleAdsCsvAction
                     ->label('Tự gắn Store khi tên Campaign chứa tên Store')
                     ->default(true),
             ])
-            ->action(function (array $data, GoogleAdsCsvService $csv): void {
-                $stats = $csv->importUploaded(
-                    $data['file'],
+            ->action(function (array $data, GoogleAdsCsvService $csv, DataImportService $history): void {
+                $file = $data['file'];
+                $stats = $history->run('google_ads', $history->filename($file), fn (): array => $csv->importUploaded(
+                    $file,
                     filled($data['google_ads_account_id'] ?? null) ? (int) $data['google_ads_account_id'] : null,
                     (bool) ($data['auto_match_store'] ?? true),
-                );
+                ));
 
                 $body = "Campaign mới: {$stats['campaigns']} · Chi phí: {$stats['costs']}";
 

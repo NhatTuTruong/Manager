@@ -1,0 +1,33 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToOwner;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class DataImport extends Model
+{
+    use BelongsToOwner;
+
+    public const TYPES = [
+        'stores' => 'Store',
+        'commissions' => 'Hoa hồng',
+        'payments' => 'Thanh toán',
+        'google_ads' => 'Google Ads',
+    ];
+
+    protected $fillable = ['type', 'filename', 'affected_records', 'changes', 'user_id', 'restored_by', 'restored_at'];
+
+    protected $hidden = ['changes'];
+
+    protected function casts(): array
+    {
+        return ['affected_records' => 'integer', 'changes' => 'encrypted:array', 'restored_at' => 'datetime'];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+}

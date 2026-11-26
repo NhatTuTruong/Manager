@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\StoreEvaluator;
+use App\Support\Tenancy;
 use Illuminate\Console\Command;
 
 class EvaluateStoresCommand extends Command
@@ -13,7 +14,12 @@ class EvaluateStoresCommand extends Command
 
     public function handle(StoreEvaluator $evaluator): int
     {
-        $count = $evaluator->refreshAll();
+        $count = 0;
+
+        Tenancy::forEachUser(function () use ($evaluator, &$count): void {
+            $count += $evaluator->refreshAll();
+        });
+
         $this->info("Evaluated {$count} stores.");
 
         return self::SUCCESS;

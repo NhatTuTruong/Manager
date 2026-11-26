@@ -6,28 +6,35 @@ use App\Enums\NavGroup;
 use App\Filament\Concerns\InteractsWithPeriodFilter;
 use App\Filament\Resources\StoreResource;
 use App\Models\Store;
+use App\Support\Money;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Summarizers\Sum;
+use Filament\Tables\Columns\Summarizers\Summarizer;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 class ProfitLoss extends Page implements HasTable
 {
     use InteractsWithPeriodFilter;
     use InteractsWithTable;
+    use \App\Filament\Concerns\ChecksSidebarPermission;
+
+    protected static ?string $permissionKey = 'profit_loss';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChartBar;
 
     protected static string|\UnitEnum|null $navigationGroup = NavGroup::Insights;
 
-    protected static ?string $navigationLabel = 'Lãi & lỗ';
+    protected static ?string $navigationLabel = 'Doanh thu';
 
-    protected static ?string $title = 'Lãi & lỗ';
+    protected static ?string $title = 'Doanh thu';
 
     protected static ?int $navigationSort = 1;
 
@@ -40,26 +47,16 @@ class ProfitLoss extends Page implements HasTable
 
     public function table(Table $table): Table
     {
-        $from = $this->periodFrom()->toDateString();
-        $until = $this->periodUntil()->toDateString();
-
         return $table
             ->query(
                 Store::query()
                     ->with('network')
-                    ->withSum(['commissions as commissions_usd' => function ($query) use ($from, $until): void {
-                        $query->where('status', '!=', 'rejected')
-                            ->whereDate('occurred_on', '>=', $from)
-                            ->whereDate('occurred_on', '<=', $until);
-                    }], 'amount_usd')
-                    ->withSum(['payments as payments_usd' => function ($query) use ($from, $until): void {
-                        $query->whereDate('paid_on', '>=', $from)
-                            ->whereDate('paid_on', '<=', $until);
-                    }], 'amount_usd')
-                    ->withSum(['adCosts as ads_usd' => function ($query) use ($from, $until): void {
-                        $query->whereDate('period_date', '>=', $from)
-                            ->whereDate('period_date', '<=', $until);
-                    }], 'cost_usd')
+                    ->withSum(['commissions as commissions_usd' => fn ($query) => $this->applyPeriodFilter(
+                        $query->where('status', '!=', 'rejected'),
+                        'occurred_on',
+                    )], 'amount_usd')
+                    ->withSum(['payments as payments_usd' => fn ($query) => $this->applyPeriodFilter($query, 'paid_on')], 'amount_usd')
+                    ->withSum(['adCosts as ads_usd' => fn ($query) => $this->applyPeriodFilter($query, 'period_date')], 'cost_usd')
             )
             ->columns([
                 TextColumn::make('name')
@@ -67,19 +64,24 @@ class ProfitLoss extends Page implements HasTable
                     ->searchable()
                     ->url(fn (Store $record) => StoreResource::getUrl('edit', ['record' => $record])),
                 TextColumn::make('network.name')->label('Mạng lưới'),
-                TextColumn::make('ads_usd')->label('Chi phí Ads')->money('USD')->sortable(),
-                TextColumn::make('commissions_usd')->label('Hoa hồng ghi nhận')->money('USD')->sortable(),
-                TextColumn::make('payments_usd')->label('Đã nhận')->money('USD')->sortable(),
+                TextColumn::make('ads_usd')->label('Chi phí Ads')->formatStateUsing(Money::formatter())->sortable()
+                    ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),
+                TextColumn::make('commissions_usd')->label('Hoa hồng ghi nhận')->formatStateUsing(Money::formatter())->sortable()
+                    ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),
+                TextColumn::make('payments_usd')->label('Đã nhận')->formatStateUsing(Money::formatter())->sortable()
+                    ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),
                 TextColumn::make('estimated_profit')
                     ->label('LN tạm tính')
                     ->state(fn (Store $record): float => (float) $record->commissions_usd - (float) $record->ads_usd)
-                    ->money('USD')
-                    ->color(fn (Store $record): string => ((float) $record->commissions_usd - (float) $record->ads_usd) >= 0 ? 'success' : 'danger'),
+                    ->formatStateUsing(Money::formatter())
+                    ->color(fn (Store $record): string => ((float) $record->commissions_usd - (float) $record->ads_usd) >= 0 ? 'success' : 'danger')
+                    ->summarize($this->profitSummary('commissions_usd')),
                 TextColumn::make('actual_profit')
                     ->label('LN thực tế')
                     ->state(fn (Store $record): float => (float) $record->payments_usd - (float) $record->ads_usd)
-                    ->money('USD')
-                    ->color(fn (Store $record): string => ((float) $record->payments_usd - (float) $record->ads_usd) >= 0 ? 'success' : 'danger'),
+                    ->formatStateUsing(Money::formatter())
+                    ->color(fn (Store $record): string => ((float) $record->payments_usd - (float) $record->ads_usd) >= 0 ? 'success' : 'danger')
+                    ->summarize($this->profitSummary('payments_usd')),
                 TextColumn::make('roi')
                     ->label('ROI')
                     ->state(function (Store $record): string {
@@ -95,6 +97,14 @@ class ProfitLoss extends Page implements HasTable
                 TextColumn::make('evaluation_status')->badge()->label('Đánh giá'),
             ])
             ->defaultSort('name')
-            ->paginated([10, 25, 50]);
+            ->paginated([10, 25, 50, 100]);
+    }
+
+    private function profitSummary(string $incomeColumn): Summarizer
+    {
+        return Summarizer::make('total')
+            ->label('Tổng')
+            ->formatStateUsing(Money::formatter())
+            ->using(fn (QueryBuilder $query): float => round((float) $query->sum($incomeColumn) - (float) $query->sum('ads_usd'), 2));
     }
 }

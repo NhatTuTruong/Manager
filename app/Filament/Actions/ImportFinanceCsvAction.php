@@ -2,10 +2,13 @@
 
 namespace App\Filament\Actions;
 
+use App\Models\User;
 use App\Services\CommissionCsvService;
+use App\Services\DataImportService;
 use App\Services\PaymentCsvService;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\View;
@@ -50,6 +53,8 @@ class ImportFinanceCsvAction
     ): Action {
         return Action::make($name)
             ->label($label)
+            ->visible(fn (): bool => (Filament::auth()->user() instanceof User)
+                && Filament::auth()->user()->canManageData())
             ->modalHeading($label)
             ->modalSubmitActionLabel('Nhập')
             ->icon(Heroicon::OutlinedArrowUpTray)
@@ -69,12 +74,13 @@ class ImportFinanceCsvAction
                         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                         'application/octet-stream',
                     ])
-                    ->disk('local')
-                    ->directory('imports')
+                    ->storeFiles(false)
                     ->required(),
             ])
-            ->action(function (array $data) use ($importer, $noun): void {
-                $stats = $importer($data['file'] ?? null);
+            ->action(function (array $data, DataImportService $history) use ($importer, $noun, $name): void {
+                $file = $data['file'];
+                $type = $name === 'importCommissionsCsv' ? 'commissions' : 'payments';
+                $stats = $history->run($type, $history->filename($file), fn (): array => $importer($file));
                 $skipped = $stats['skipped'] > 0
                     ? "Bỏ qua {$stats['skipped']} dòng (thiếu Store hoặc dữ liệu)."
                     : null;

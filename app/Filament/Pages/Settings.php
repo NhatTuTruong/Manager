@@ -4,6 +4,8 @@ namespace App\Filament\Pages;
 
 use App\Enums\NavGroup;
 use App\Models\AppSetting;
+use App\Models\Currency;
+use App\Services\CurrencyConverter;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TagsInput;
@@ -18,12 +20,18 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @property-read Schema $form
  */
 class Settings extends Page
 {
+    use \App\Filament\Concerns\ChecksSidebarPermission;
+
+    protected static ?string $permissionKey = 'settings';
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCog6Tooth;
 
     protected static string|\UnitEnum|null $navigationGroup = NavGroup::System;
@@ -41,15 +49,25 @@ class Settings extends Page
 
     public function mount(): void
     {
-        $this->form->fill(AppSetting::current()->only([
+        $settings = AppSetting::current()->only([
             'loss_warning_usd',
             'loss_stop_usd',
             'roi_scale_up_percent',
             'no_order_warning_days',
             'base_currency',
+            'usd_vnd_rate',
             'reminder_days',
             'auto_reminders_enabled',
-        ]));
+        ]);
+
+        $this->form->fill([
+            ...$settings,
+            'usd_reference_rate' => 1,
+            'currency_usd_rates' => Currency::query()
+                ->whereIn('code', Currency::configurableUsdRateCodes())
+                ->pluck('usd_rate', 'code')
+                ->all(),
+        ]);
     }
 
     public function defaultForm(Schema $schema): Schema
@@ -72,6 +90,34 @@ class Settings extends Page
                 Toggle::make('auto_reminders_enabled')
                     ->label('Bật tự động gửi email nhắc theo lịch')
                     ->columnSpanFull(),
+            ]),
+            Section::make('Tỷ giá quy đổi')->columns(2)->schema([
+                TextInput::make('usd_reference_rate')
+                    ->label('USD (mốc quy đổi)')
+                    ->prefix('1 USD =')
+                    ->suffix('USD')
+                    ->disabled()
+                    ->dehydrated(false),
+                TextInput::make('usd_vnd_rate')
+                    ->label('Tỷ giá USD / VNĐ')
+                    ->numeric()
+                    ->required()
+                    ->minValue(1)
+                    ->maxValue(9999999999.99)
+                    ->prefix('1 USD =')
+                    ->suffix('₫')
+                    ->helperText('Dùng khi hiển thị bằng VNĐ và khi quy đổi khoản VND sang USD.'),
+                ...array_map(
+                    fn (string $code): TextInput => TextInput::make('currency_usd_rates.'.$code)
+                        ->label('Tỷ giá '.$code.' / USD')
+                        ->numeric()
+                        ->minValue(0.00000001)
+                        ->maxValue(9999999999)
+                        ->prefix('1 '.$code.' =')
+                        ->suffix('USD')
+                        ->placeholder('Chưa cài đặt'),
+                    Currency::configurableUsdRateCodes(),
+                ),
             ]),
         ]);
     }
@@ -101,7 +147,28 @@ class Settings extends Page
             ->values()
             ->all();
 
-        AppSetting::current()->update($data);
+        $rates = $data['currency_usd_rates'] ?? [];
+        unset($data['currency_usd_rates']);
+
+        DB::transaction(function () use ($data, $rates): void {
+            AppSetting::current()->update($data);
+
+            foreach (Currency::configurableUsdRateCodes() as $code) {
+                $rate = $rates[$code] ?? null;
+
+                if (blank($rate)) {
+                    continue;
+                }
+
+                Currency::query()
+                    ->firstOrNew(['code' => $code], ['name' => $code])
+                    ->fill(['usd_rate' => $rate])
+                    ->save();
+            }
+        });
+
+        Cache::forget(CurrencyConverter::ratesCacheKey());
+        $this->mount();
 
         Notification::make()->title('Đã lưu cài đặt')->success()->send();
     }

@@ -17,6 +17,10 @@ use Illuminate\Contracts\Support\Htmlable;
 
 class GmailConnection extends Page
 {
+    use \App\Filament\Concerns\ChecksSidebarPermission;
+
+    protected static ?string $permissionKey = 'gmail_connection';
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedAtSymbol;
 
     protected static string|\UnitEnum|null $navigationGroup = NavGroup::Automation;
