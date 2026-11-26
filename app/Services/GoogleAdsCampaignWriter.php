@@ -7,6 +7,7 @@ use App\Models\GoogleAdsAccount;
 use App\Models\GoogleAdsCampaign;
 use App\Models\Store;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Stores Google Ads campaign rows (API or Ads Script shape) as campaigns and daily ad costs.
@@ -115,23 +116,32 @@ class GoogleAdsCampaignWriter
      */
     public function matchStore(string $campaignName, Collection $stores): ?Store
     {
-        $haystack = mb_strtolower($campaignName);
+        $haystack = $this->normalizeName($campaignName);
         $best = null;
         $bestLength = 0;
 
         foreach ($stores as $store) {
-            $needle = mb_strtolower($store->name);
+            $needle = $this->normalizeName((string) $store->name);
 
-            if (mb_strlen($needle) < 3) {
+            if (mb_strlen($needle) < 3 || ! preg_match('/(?:^| )'.preg_quote($needle, '/').'(?:$| )/u', $haystack)) {
                 continue;
             }
 
-            if (str_contains($haystack, $needle) && mb_strlen($store->name) > $bestLength) {
+            if (mb_strlen($needle) > $bestLength) {
                 $best = $store;
-                $bestLength = mb_strlen($store->name);
+                $bestLength = mb_strlen($needle);
             }
         }
 
         return $best;
+    }
+
+    private function normalizeName(string $name): string
+    {
+        $name = Str::ascii($name);
+        $name = mb_strtolower($name);
+        $name = preg_replace('/[^\pL\pN]+/u', ' ', $name) ?? '';
+
+        return trim(preg_replace('/\s+/u', ' ', $name) ?? '');
     }
 }

@@ -9,6 +9,7 @@ use App\Models\GoogleAdsAccount;
 use App\Models\GoogleAdsCampaign;
 use App\Models\User;
 use App\Services\AdCostArchiveService;
+use App\Services\GoogleAdsCampaignWriter;
 use App\Support\Tenancy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -134,6 +135,24 @@ class GoogleAdsScriptIngestTest extends TestCase
 
         $this->assertSame(25, $account->campaigns()->count());
         $this->assertSame(15, AdCost::query()->whereIn('google_ads_campaign_id', $account->campaigns()->select('id'))->count());
+    }
+
+    public function test_campaign_name_matching_ignores_case_accents_and_separators(): void
+    {
+        $stores = collect([
+            new \App\Models\Store(['name' => 'Pet Passion']),
+            new \App\Models\Store(['name' => 'Pet']),
+        ]);
+
+        $matched = app(GoogleAdsCampaignWriter::class)->matchStore('US | PET-PASSION | Search', $stores);
+
+        $this->assertSame('Pet Passion', $matched?->name);
+        $this->assertNull(app(GoogleAdsCampaignWriter::class)->matchStore('Competitor', $stores));
+    }
+
+    public function test_campaign_catalog_can_be_sent_in_multiple_requests(): void
+    {
+        $this->assertStringContainsString('campaigns.slice(i, i + CAMPAIGN_CHUNK)', \App\Support\GoogleAdsScript::render('/ingest', 'secret'));
     }
 
     public function test_cost_history_and_monthly_snapshots_survive_resync(): void

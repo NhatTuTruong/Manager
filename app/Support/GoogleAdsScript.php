@@ -11,6 +11,8 @@ class GoogleAdsScript
 
     public const CHUNK_SIZE = 5000;
 
+    public const CAMPAIGN_CHUNK_SIZE = 1000;
+
     public static function render(string $endpoint, string $secret): string
     {
         return strtr(self::TEMPLATE, [
@@ -18,6 +20,7 @@ class GoogleAdsScript
             '__SECRET__' => json_encode($secret, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
             '__DAYS__' => (string) self::SYNC_DAYS,
             '__CHUNK__' => (string) self::CHUNK_SIZE,
+            '__CAMPAIGN_CHUNK__' => (string) self::CAMPAIGN_CHUNK_SIZE,
         ]);
     }
 
@@ -30,6 +33,7 @@ var ENDPOINT = __ENDPOINT__;
 var SECRET = __SECRET__;
 var DAYS = __DAYS__;
 var CHUNK = __CHUNK__;
+var CAMPAIGN_CHUNK = __CAMPAIGN_CHUNK__;
 
 function main() {
   var accounts = null;
@@ -101,8 +105,12 @@ function pushCurrentAccount() {
     Object.keys(statCampaigns).length + ' chiến dịch có số liệu, ' + rows.length + ' dòng (' + from + ' → ' + to + ')'
   );
 
-  for (var i = 0; i === 0 || i < rows.length; i += CHUNK) {
-    send(account, i === 0 ? campaigns : [], rows.slice(i, i + CHUNK));
+  for (var i = 0; i < campaigns.length || i === 0; i += CAMPAIGN_CHUNK) {
+    send(account, campaigns.slice(i, i + CAMPAIGN_CHUNK), []);
+  }
+
+  for (var i = 0; i < rows.length || i === 0; i += CHUNK) {
+    send(account, [], rows.slice(i, i + CHUNK));
   }
 }
 
