@@ -53,7 +53,7 @@ class NoOrders extends Page implements HasTable
         return $table
             ->query(
                 Store::query()
-                    ->withSum('adCosts as ads_usd', 'cost_usd')
+                    ->withSum(['adCosts as ads_usd' => fn ($query) => $query->withoutDuplicateConnections()], 'cost_usd')
                     ->withSum(['commissions as commissions_usd' => fn ($query) => $query->where('status', '!=', 'rejected')], 'amount_usd')
                     ->where(function (Builder $query) use ($cutoff): void {
                         $query->whereNull('last_order_at')

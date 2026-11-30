@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Filament\EmployeeFilteredTable;
 use App\Filament\Pages\ProfitLoss;
 use App\Filament\Pages\StoreEvaluation;
 use App\Filament\Resources\AdCostResource\Pages\ListAdCosts;
@@ -34,6 +35,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(AdsReportMailbox::class, GmailAdsReportMailbox::class);
         $this->app->scoped(CurrencyConverter::class);
         $this->app->scoped(DataImportService::class);
+        $this->app->bind(Table::class, EmployeeFilteredTable::class);
     }
 
     /**
@@ -42,6 +44,24 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Carbon::setLocale(config('app.locale'));
+
+        Event::listen('eloquent.creating: *', function (string $event, array $payload): void {
+            $record = $payload[0] ?? null;
+
+            if (! $record instanceof Model || ! \Illuminate\Support\Facades\Schema::connection($record->getConnectionName())->hasColumn($record->getTable(), 'created_by')) {
+                return;
+            }
+
+            $record->setAttribute('created_by', \App\Support\Tenancy::id());
+        });
+
+        Event::listen('eloquent.updating: *', function (string $event, array $payload): void {
+            $record = $payload[0] ?? null;
+
+            if ($record instanceof Model && $record->isDirty('created_by')) {
+                $record->setAttribute('created_by', $record->getRawOriginal('created_by'));
+            }
+        });
 
         Event::listen('eloquent.saving: *', function (string $event, array $payload): void {
             if (($payload[0] ?? null) instanceof Model) {

@@ -78,6 +78,7 @@ class GoogleAdsScriptIngestService
         $digits = preg_replace('/\D+/', '', $customerId) ?: '';
 
         $account = GoogleAdsAccount::query()
+            ->when(\App\Support\Tenancy::id() !== null, fn ($query) => $query->where('user_id', \App\Support\Tenancy::id()))
             ->whereNotNull('customer_id')
             ->get()
             ->first(fn (GoogleAdsAccount $account): bool => $account->customerIdDigits() === $digits);

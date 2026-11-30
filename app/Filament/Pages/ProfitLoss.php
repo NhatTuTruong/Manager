@@ -58,7 +58,7 @@ class ProfitLoss extends Page implements HasTable
                         'occurred_on',
                     )], 'amount_usd')
                     ->withSum(['payments as payments_usd' => fn ($query) => $this->applyPeriodFilter($query, 'paid_on')], 'amount_usd')
-                    ->withSum(['adCosts as ads_usd' => fn ($query) => $this->applyPeriodFilter($query, 'period_date')], 'cost_usd')
+                    ->withSum(['adCosts as ads_usd' => fn ($query) => $this->applyPeriodFilter($query->withoutDuplicateConnections(), 'period_date')], 'cost_usd')
             )
             ->columns([
                 TextColumn::make('name')

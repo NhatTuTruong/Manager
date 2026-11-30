@@ -76,7 +76,7 @@ class Dashboard extends BaseDashboard
     #[Unexposed]
     public function getSubheading(): string|Htmlable|null
     {
-        return 'Store, hoa hồng, Ads và các điểm cần xử lý ngay.';
+        return '';
     }
 
     /**

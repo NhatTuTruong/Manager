@@ -136,7 +136,7 @@ class HeaderNotificationService
         $settings = AppSetting::current();
         $thresholdUsd = self::DAILY_ADS_SPEND_VND / max((float) $settings->usd_vnd_rate, 1);
 
-        $spend = AdCost::query()
+        $spend = AdCost::query()->withoutDuplicateConnections()
             ->whereDate('period_date', today())
             ->selectRaw('store_id, SUM(cost_usd) as total')
             ->groupBy('store_id')

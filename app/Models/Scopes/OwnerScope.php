@@ -39,6 +39,30 @@ class OwnerScope implements Scope
             return;
         }
 
+        if ($model instanceof \App\Models\GoogleAdsAccount) {
+            $builder->where($model->qualifyColumn('user_id'), $userId);
+
+            return;
+        }
+
+        if ($model instanceof \App\Models\GoogleAdsCampaign) {
+            $builder->whereHas('account', fn (Builder $accounts): Builder => $accounts->where('google_ads_accounts.user_id', $userId));
+
+            return;
+        }
+
+        if ($model instanceof \App\Models\AdCost) {
+            $builder->where(function (Builder $costs) use ($model, $userId): void {
+                $costs->whereHas('campaign.account', fn (Builder $accounts): Builder => $accounts->where('google_ads_accounts.user_id', $userId))
+                    ->orWhere(function (Builder $manual) use ($model, $userId): void {
+                        $manual->whereNull($model->qualifyColumn('google_ads_campaign_id'))
+                            ->where($model->qualifyColumn('user_id'), $userId);
+                    });
+            });
+
+            return;
+        }
+
         $storeIds = Tenancy::assignedStoreIds($userId);
 
         $table = $model->getTable();

@@ -73,7 +73,7 @@ class StoreEvaluation extends Page implements HasTable
                         $query->where('status', '!=', 'rejected'),
                         'occurred_on',
                     )], 'amount_usd')
-                    ->withSum(['adCosts as ads_usd' => fn ($query) => $this->applyPeriodFilter($query, 'period_date')], 'cost_usd')
+                    ->withSum(['adCosts as ads_usd' => fn ($query) => $this->applyPeriodFilter($query->withoutDuplicateConnections(), 'period_date')], 'cost_usd')
             )
             ->columns([
                 TextColumn::make('evaluation_status')

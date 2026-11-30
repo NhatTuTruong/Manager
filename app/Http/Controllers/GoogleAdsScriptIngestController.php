@@ -11,8 +11,7 @@ class GoogleAdsScriptIngestController extends Controller
 {
     public function __invoke(Request $request, GoogleAdsScriptIngestService $ingest): JsonResponse
     {
-        // Workspace chung: secret xác thực theo user cài đặt, nhưng dữ liệu ingest
-        // ghi vào workspace chung (tài khoản Ads có customer_id trùng được dùng lại).
+        /** Dữ liệu Script thuộc về nhân viên sở hữu khóa kết nối. */
         $ownerId = AppSetting::ownerOfScriptSecret((string) $request->header('X-Api-Secret', ''));
 
         if ($ownerId === null) {
@@ -29,6 +28,8 @@ class GoogleAdsScriptIngestController extends Controller
             'rows.*' => ['array'],
         ]);
 
-        return response()->json(['ok' => true, ...$ingest->ingest($payload)]);
+        $result = \App\Support\Tenancy::runAs($ownerId, fn (): array => $ingest->ingest($payload));
+
+        return response()->json(['ok' => true, ...$result]);
     }
 }

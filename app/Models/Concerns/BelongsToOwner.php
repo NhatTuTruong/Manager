@@ -95,9 +95,9 @@ trait BelongsToOwner
     protected function inheritedOwnerId(): ?int
     {
         $parents = [
-            'store_id' => Store::class,
             'google_ads_campaign_id' => GoogleAdsCampaign::class,
             'google_ads_account_id' => GoogleAdsAccount::class,
+            'store_id' => Store::class,
         ];
 
         foreach ($parents as $column => $parent) {
@@ -119,6 +119,20 @@ trait BelongsToOwner
 
     protected function guardOwnerReferences(): void
     {
+        if (! Tenancy::viewsAll() && Tenancy::id() !== null) {
+            if ($this instanceof GoogleAdsAccount && $this->exists && (int) $this->getOriginal('user_id') !== Tenancy::id()) {
+                throw ValidationException::withMessages(['user_id' => 'Tài khoản Google Ads thuộc về nhân viên khác.']);
+            }
+
+            foreach (['google_ads_account_id' => GoogleAdsAccount::class, 'google_ads_campaign_id' => GoogleAdsCampaign::class] as $column => $parent) {
+                $id = $this->getAttribute($column);
+
+                if ($id !== null && ! $parent::query()->whereKey($id)->exists()) {
+                    throw ValidationException::withMessages([$column => 'Bạn không có quyền sử dụng tài khoản Google Ads này.']);
+                }
+            }
+        }
+
         // Workspace chung: bản ghi kinh doanh được liên kết tự do. Chỉ model personal
         // mới chặn liên kết tới dữ liệu của user khác.
         if (! static::isPersonalToOwner()) {

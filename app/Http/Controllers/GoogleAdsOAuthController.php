@@ -97,7 +97,7 @@ class GoogleAdsOAuthController extends Controller
                     : $digits;
 
                 GoogleAdsAccount::query()->updateOrCreate(
-                    ['customer_id' => $formatted],
+                    ['customer_id' => $formatted, 'user_id' => Tenancy::id()],
                     [
                         'name' => $profile['name'],
                         'is_active' => true,
@@ -105,7 +105,7 @@ class GoogleAdsOAuthController extends Controller
                 );
             } catch (Throwable) {
                 GoogleAdsAccount::query()->firstOrCreate(
-                    ['customer_id' => $digits],
+                    ['customer_id' => $digits, 'user_id' => Tenancy::id()],
                     ['name' => 'Google Ads '.$digits, 'is_active' => true],
                 );
             }

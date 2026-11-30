@@ -95,6 +95,44 @@ class AdCost extends Model
         return $this->belongsTo(GoogleAdsCampaign::class, 'google_ads_campaign_id');
     }
 
+    /**
+     * Count a shared Google Ads campaign/day only once across employee connections.
+     * Manual costs and campaigns without external identifiers remain independent.
+     */
+    public function scopeWithoutDuplicateConnections(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        $query->whereNotExists(function (\Illuminate\Database\Query\Builder $duplicates): void {
+            $duplicates->selectRaw('1')
+                ->from('ad_costs as duplicate_costs')
+                ->join('google_ads_campaigns as duplicate_campaigns', 'duplicate_campaigns.id', '=', 'duplicate_costs.google_ads_campaign_id')
+                ->join('google_ads_accounts as duplicate_accounts', 'duplicate_accounts.id', '=', 'duplicate_campaigns.google_ads_account_id')
+                ->join('google_ads_campaigns as original_campaigns', 'original_campaigns.id', '=', 'ad_costs.google_ads_campaign_id')
+                ->join('google_ads_accounts as original_accounts', 'original_accounts.id', '=', 'original_campaigns.google_ads_account_id')
+                ->whereColumn('duplicate_costs.store_id', 'ad_costs.store_id')
+                ->whereColumn('duplicate_costs.period_date', 'ad_costs.period_date')
+                ->whereColumn('duplicate_costs.source', 'ad_costs.source')
+                ->whereColumn('duplicate_campaigns.external_campaign_id', 'original_campaigns.external_campaign_id')
+                ->whereNotNull('original_campaigns.external_campaign_id')
+                ->where('original_campaigns.external_campaign_id', '!=', '')
+                ->whereNotNull('original_accounts.customer_id')
+                ->where('original_accounts.customer_id', '!=', '')
+                ->whereRaw("REPLACE(REPLACE(duplicate_accounts.customer_id, '-', ''), ' ', '') = REPLACE(REPLACE(original_accounts.customer_id, '-', ''), ' ', '')")
+                ->where(function (\Illuminate\Database\Query\Builder $newer): void {
+                    $newer->whereColumn('duplicate_costs.updated_at', '>', 'ad_costs.updated_at')
+                        ->orWhere(function (\Illuminate\Database\Query\Builder $tie): void {
+                            $tie->whereColumn('duplicate_costs.updated_at', 'ad_costs.updated_at')
+                                ->whereColumn('duplicate_costs.id', '>', 'ad_costs.id');
+                        });
+                });
+
+            if (! \App\Support\Tenancy::viewsAll() && \App\Support\Tenancy::id() !== null) {
+                $duplicates->where('duplicate_accounts.user_id', \App\Support\Tenancy::id());
+            }
+        });
+
+        return $query;
+    }
+
     public function isMonthClosed(): bool
     {
         return $this->period_date !== null

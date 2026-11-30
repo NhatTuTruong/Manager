@@ -43,7 +43,7 @@ class StoreMetricsService
     {
         $commissionQuery = $store->commissions();
         $paymentQuery = $store->payments();
-        $adQuery = $store->adCosts();
+        $adQuery = $store->adCosts()->withoutDuplicateConnections();
 
         if ($from) {
             $commissionQuery->whereDate('occurred_on', '>=', $from);
@@ -145,7 +145,7 @@ class StoreMetricsService
             ->groupBy('period_month')
             ->pluck('total', 'period_month');
 
-        $ads = AdCost::query()
+        $ads = AdCost::query()->withoutDuplicateConnections()
             ->select('period_month', DB::raw('SUM(cost_usd) as total'))
             ->where('period_date', '>=', $start)
             ->groupBy('period_month')
@@ -171,7 +171,7 @@ class StoreMetricsService
     public function performanceTrend(?Carbon $from, ?Carbon $until): array
     {
         $commissionsQuery = Commission::query()->where('status', '!=', CommissionStatus::Rejected);
-        $adsQuery = AdCost::query();
+        $adsQuery = AdCost::query()->withoutDuplicateConnections();
         $allTime = $from === null || $until === null;
 
         if (! $allTime) {
@@ -241,7 +241,7 @@ class StoreMetricsService
     {
         $commissionsQuery = Commission::query()->where('status', '!=', CommissionStatus::Rejected);
         $paymentsQuery = Payment::query();
-        $adsQuery = AdCost::query();
+        $adsQuery = AdCost::query()->withoutDuplicateConnections();
 
         if ($from && $until) {
             $commissionsQuery->whereDate('occurred_on', '>=', $from)->whereDate('occurred_on', '<=', $until);
@@ -300,7 +300,7 @@ class StoreMetricsService
                 ];
             });
 
-        $vndSpendByStore = AdCost::query()
+        $vndSpendByStore = AdCost::query()->withoutDuplicateConnections()
             ->where('currency', 'VND')
             ->selectRaw('store_id, SUM(cost) as total')
             ->groupBy('store_id')
