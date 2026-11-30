@@ -14,7 +14,7 @@ class CommissionCsvService
      */
     public function headers(): array
     {
-        return ['Store', 'Ngày phát sinh', 'Số tiền', 'Tiền tệ', 'Trạng thái', 'Mã đơn', 'Ghi chú'];
+        return ['Store', 'Ngày phát sinh', 'Số tiền', 'Tiền tệ', 'Trạng thái', 'Mã đơn', 'Số lượng đơn', 'Ghi chú'];
     }
 
     public function downloadSample(): StreamedResponse
@@ -31,7 +31,8 @@ class CommissionCsvService
                 '90.00',
                 'USD',
                 'Đã duyệt',
-                'NIIMBOT-SAMPLE-001',
+                'NIIMBOT-SAMPLE-001, NIIMBOT-SAMPLE-002',
+                '2',
                 'Dòng mẫu hoa hồng',
             ]);
             fclose($out);
@@ -86,24 +87,25 @@ class CommissionCsvService
             }
 
             $status = $this->parseStatus($this->cell($row, $map, 'status'));
-            $reference = $this->cell($row, $map, 'order_reference');
+            $codes = Commission::normalizeOrderReferences($this->cell($row, $map, 'order_reference'));
+            $orderCount = $this->parseInteger($this->cell($row, $map, 'order_count'));
             $attributes = [
                 'occurred_on' => $date->toDateString(),
                 'amount' => $amount,
                 'currency' => strtoupper($this->cell($row, $map, 'currency') ?: 'USD'),
                 'status' => $status,
+                'order_count' => $orderCount ?? ($codes === [] ? null : count($codes)),
                 'notes' => $this->nullable($this->cell($row, $map, 'notes')),
             ];
 
-            if ($reference !== '') {
-                Commission::query()->updateOrCreate(
-                    ['store_id' => $store->id, 'order_reference' => $reference],
-                    $attributes,
-                );
+            $existing = $this->findExisting($store->id, $codes);
+
+            if ($existing) {
+                $existing->fill($attributes)->save();
             } else {
                 Commission::query()->create([
                     'store_id' => $store->id,
-                    'order_reference' => null,
+                    'order_reference' => $codes === [] ? null : $codes,
                     ...$attributes,
                 ]);
             }
@@ -139,6 +141,11 @@ class CommissionCsvService
             'order_reference' => 'order_reference',
             'order reference' => 'order_reference',
             'ma don' => 'order_reference',
+            'order_count' => 'order_count',
+            'order count' => 'order_count',
+            'so luong don' => 'order_count',
+            'so luong don hang' => 'order_count',
+            'so don' => 'order_count',
             'notes' => 'notes',
             'ghi chu' => 'notes',
         ];
@@ -167,6 +174,43 @@ class CommissionCsvService
             str_contains($folded, 'approv'), str_contains($folded, 'da duyet') => CommissionStatus::Approved,
             default => CommissionStatus::tryFrom(strtolower(trim($value))) ?? CommissionStatus::Pending,
         };
+    }
+
+    /**
+     * @param  list<string>  $codes
+     */
+    private function findExisting(int $storeId, array $codes): ?Commission
+    {
+        if ($codes === []) {
+            return null;
+        }
+
+        $encoded = json_encode(array_values($codes));
+
+        $match = Commission::query()
+            ->where('store_id', $storeId)
+            ->where('order_reference', $encoded)
+            ->first();
+
+        if ($match || count($codes) !== 1) {
+            return $match;
+        }
+
+        return Commission::query()
+            ->where('store_id', $storeId)
+            ->whereOrderReference($codes[0])
+            ->first();
+    }
+
+    private function parseInteger(string $value): ?int
+    {
+        $value = trim(str_replace([' ', ','], '', $value));
+
+        if ($value === '' || ! ctype_digit($value)) {
+            return null;
+        }
+
+        return (int) $value;
     }
 
     private function parseNumber(string $value): float

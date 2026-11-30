@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\GmailAccount;
 use App\Models\GoogleAdsAccount;
-use App\Support\Tenancy;
 use Throwable;
 
 class GoogleAdsAutoSyncService
@@ -22,7 +21,8 @@ class GoogleAdsAutoSyncService
      */
     public function sync(?array $accountIds = null): array
     {
-        return Tenancy::ownOnly(fn (): array => $this->syncOwnAccounts($accountIds));
+        // Workspace chung: đồng bộ toàn bộ tài khoản, không giới hạn theo user.
+        return $this->syncOwnAccounts($accountIds);
     }
 
     /**

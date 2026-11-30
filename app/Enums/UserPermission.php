@@ -20,6 +20,7 @@ enum UserPermission: string implements HasLabel
     case NoOrders = 'no_orders';
     case Reports = 'reports';
     case PaymentCalendar = 'payment_calendar';
+    case Hr = 'hr';
     case GmailConnection = 'gmail_connection';
     case GoogleAdsConnection = 'google_ads_connection';
     case Settings = 'settings';
@@ -28,6 +29,7 @@ enum UserPermission: string implements HasLabel
     {
         return match ($this) {
             self::PaymentCalendar => 'Lịch thanh toán',
+            self::Hr => 'Nhân sự',
             self::GmailConnection => 'Kết nối Gmail',
             self::GoogleAdsConnection => 'Kết nối Google Ads',
             self::Settings => 'Cài đặt',

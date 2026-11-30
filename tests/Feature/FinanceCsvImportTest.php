@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\CommissionStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\StoreStatus;
+use App\Filament\Resources\StoreResource\Pages\CreateStore;
 use App\Models\Commission;
 use App\Models\Payment;
 use App\Models\Store;
@@ -13,6 +14,7 @@ use App\Services\CommissionCsvService;
 use App\Services\PaymentCsvService;
 use App\Services\StoreCsvService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
@@ -26,6 +28,8 @@ class FinanceCsvImportTest extends TestCase
         parent::setUp();
 
         $this->seed();
+        $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());
+        Store::query()->firstOrCreate(['name' => 'NIIMBOT']);
     }
 
     public function test_commission_csv_imports_and_skips_unknown_store(): void
@@ -41,7 +45,7 @@ CSV);
         $this->assertSame(1, $stats['imported']);
         $this->assertSame(1, $stats['skipped']);
 
-        $row = Commission::query()->where('order_reference', 'NIIMBOT-CSV-001')->first();
+        $row = Commission::query()->whereOrderReference('NIIMBOT-CSV-001')->first();
         $this->assertNotNull($row);
         $this->assertSame('90.00', $row->amount);
         $this->assertSame(CommissionStatus::Approved, $row->status);
@@ -54,9 +58,9 @@ CSV);
         $csv->importFromPath($this->tempCsv("store,occurred_on,amount,status,order_reference\nNIIMBOT,2026-11-01,10,pending,NIIMBOT-CSV-002\n"));
         $csv->importFromPath($this->tempCsv("store,occurred_on,amount,status,order_reference\nNIIMBOT,2026-11-03,25,approved,NIIMBOT-CSV-002\n"));
 
-        $updated = Commission::query()->where('order_reference', 'NIIMBOT-CSV-002')->first();
+        $updated = Commission::query()->whereOrderReference('NIIMBOT-CSV-002')->first();
         $this->assertNotNull($updated);
-        $this->assertSame(1, Commission::query()->where('order_reference', 'NIIMBOT-CSV-002')->count());
+        $this->assertSame(1, Commission::query()->whereOrderReference('NIIMBOT-CSV-002')->count());
         $this->assertSame('25.00', $updated->amount);
         $this->assertSame(CommissionStatus::Approved, $updated->status);
     }
@@ -67,7 +71,7 @@ CSV);
 
         $stats = app(CommissionCsvService::class)->importFromPath($path);
 
-        $row = Commission::query()->where('order_reference', 'NIIMBOT-VN-001')->first();
+        $row = Commission::query()->whereOrderReference('NIIMBOT-VN-001')->first();
         $this->assertSame(1, $stats['imported']);
         $this->assertNotNull($row);
         $this->assertSame('15.00', $row->amount);
@@ -98,7 +102,7 @@ CSV);
 
     public function test_store_csv_imports_vietnamese_sample_headers(): void
     {
-        $path = $this->tempCsv("Tên Store,Website,Trạng thái,Ghi chú\nCsvStore,https://csv.example,Đang thử nghiệm,Từ mẫu\n");
+        $path = $this->tempCsv("Tên Store,Website,Trạng thái,Ghi chú\nCsvStore,https://csv.example,Thử nghiệm,Từ mẫu\n");
 
         $count = app(StoreCsvService::class)->importFromPath($path);
 
@@ -108,6 +112,23 @@ CSV);
         $this->assertSame('https://csv.example', $store->website);
         $this->assertSame(StoreStatus::Testing, $store->status);
         $this->assertSame('Từ mẫu', $store->notes);
+    }
+
+    public function test_store_csv_recognizes_all_store_status_labels(): void
+    {
+        $csv = app(StoreCsvService::class);
+
+        foreach (StoreStatus::cases() as $status) {
+            $name = 'Status-'.$status->value;
+            $path = $this->tempCsv("Tên Store,Trạng thái\n{$name},{$status->getLabel()}\n");
+
+            $this->assertSame(1, $csv->importFromPath($path));
+            $this->assertSame($status, Store::query()->where('name', $name)->first()?->status);
+        }
+
+        $path = $this->tempCsv("Tên Store,Trạng thái\nLegacyTesting,Đang thử nghiệm\n");
+        $this->assertSame(1, $csv->importFromPath($path));
+        $this->assertSame(StoreStatus::Testing, Store::query()->where('name', 'LegacyTesting')->first()?->status);
     }
 
     public function test_store_csv_imports_login_and_payout_email(): void
@@ -126,8 +147,27 @@ CSV);
         $this->assertSame('secret123', $store->login_password);
     }
 
+    public function test_store_csv_imports_coupon_partner_and_dates(): void
+    {
+        $path = $this->tempCsv("Tên Store,Website chính thức,Website coupon,URL coupon,Email đối tác,Ngày đăng ký,Ngày chạy Ads\nCouponStore,https://brand.example,https://coupon.example,https://brand.example/c/AFF,partner@brand.test,15/01/2026,01/02/2026\n");
+
+        $count = app(StoreCsvService::class)->importFromPath($path);
+
+        $this->assertSame(1, $count);
+        $store = Store::query()->where('name', 'CouponStore')->first();
+        $this->assertNotNull($store);
+        $this->assertSame('https://brand.example', $store->website);
+        $this->assertSame('https://coupon.example', $store->coupon_website);
+        $this->assertSame('https://brand.example/c/AFF', $store->coupon_url);
+        $this->assertSame('partner@brand.test', $store->registration_email);
+        $this->assertSame('2026-01-15', $store->registered_at?->toDateString());
+        $this->assertSame('2026-02-01', $store->ads_started_at?->toDateString());
+    }
+
     public function test_sample_csv_downloads_require_auth(): void
     {
+        auth()->logout();
+
         $this->get('/samples/store.csv')->assertRedirect('/login');
         $this->get('/samples/hoa-hong.csv')->assertRedirect('/login');
         $this->get('/samples/thanh-toan.csv')->assertRedirect('/login');
@@ -145,6 +185,12 @@ CSV);
         $this->assertStringContainsString('Link đăng nhập', $storeCsv);
         $this->assertStringContainsString('Email đăng nhập', $storeCsv);
         $this->assertStringContainsString('Email thanh toán', $storeCsv);
+        $this->assertStringContainsString('Website chính thức', $storeCsv);
+        $this->assertStringContainsString('Website coupon', $storeCsv);
+        $this->assertStringContainsString('URL coupon', $storeCsv);
+        $this->assertStringContainsString('Email đối tác', $storeCsv);
+        $this->assertStringContainsString('Ngày đăng ký', $storeCsv);
+        $this->assertStringContainsString('Ngày chạy Ads', $storeCsv);
 
         $commissions = $this->get('/samples/hoa-hong.csv');
         $commissions->assertOk();
@@ -152,6 +198,7 @@ CSV);
         $this->assertStringContainsString('Ngày phát sinh', $commissionCsv);
         $this->assertStringContainsString('Số tiền', $commissionCsv);
         $this->assertStringContainsString('Mã đơn', $commissionCsv);
+        $this->assertStringContainsString('Số lượng đơn', $commissionCsv);
         $this->assertMatchesRegularExpression('/\d{2}\/\d{2}\/\d{4}/', $commissionCsv);
 
         $payments = $this->get('/samples/thanh-toan.csv');
@@ -167,7 +214,7 @@ CSV);
         $csvPath = $this->tempCsv("Store;Ngày phát sinh;Số tiền;Trạng thái;Mã đơn\nNIIMBOT;24/11/2026;90;Đã duyệt;NIIMBOT-SEMI-001\n");
         $csvStats = app(CommissionCsvService::class)->importFromPath($csvPath);
         $this->assertSame(1, $csvStats['imported']);
-        $this->assertSame('2026-11-24', optional(Commission::query()->where('order_reference', 'NIIMBOT-SEMI-001')->first())->occurred_on?->toDateString());
+        $this->assertSame('2026-11-24', optional(Commission::query()->whereOrderReference('NIIMBOT-SEMI-001')->first())->occurred_on?->toDateString());
 
         $xlsxPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'fin-'.uniqid().'.xlsx';
         $spreadsheet = new Spreadsheet;
@@ -179,7 +226,7 @@ CSV);
 
         $xlsxStats = app(CommissionCsvService::class)->importFromPath($xlsxPath);
         $this->assertSame(1, $xlsxStats['imported']);
-        $this->assertSame('2026-11-25', optional(Commission::query()->where('order_reference', 'NIIMBOT-XLSX-001')->first())->occurred_on?->toDateString());
+        $this->assertSame('2026-11-25', optional(Commission::query()->whereOrderReference('NIIMBOT-XLSX-001')->first())->occurred_on?->toDateString());
         @unlink($xlsxPath);
     }
 
@@ -189,13 +236,19 @@ CSV);
         $this->actingAs($user);
 
         $this->get('/stores')->assertOk()->assertSee('Nhập CSV', false);
-        $this->get('/stores/create')
-            ->assertOk()
-            ->assertSee('Đăng nhập sàn', false)
-            ->assertSee('Link đăng nhập vào sàn', false)
-            ->assertSee('Email đăng nhập', false)
-            ->assertSee('Hoa hồng & thanh toán', false)
-            ->assertSee('Email nhận thanh toán', false);
+
+        Livewire::test(CreateStore::class)
+            ->assertSee('Đăng nhập sàn')
+            ->assertSee('Link đăng nhập vào sàn')
+            ->assertSee('Email đăng nhập')
+            ->assertSee('Website chính thức')
+            ->assertSee('Website coupon')
+            ->assertSee('URL coupon')
+            ->assertSee('Email đối tác')
+            ->assertSee('Ngày đăng ký')
+            ->assertSee('Ngày chạy Ads')
+            ->assertSee('Hoa hồng & thanh toán');
+
         $this->get('/commissions')->assertOk()->assertSee('Nhập CSV', false);
         $this->get('/payments')->assertOk()->assertSee('Nhập CSV', false);
     }

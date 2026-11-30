@@ -77,10 +77,36 @@ class StoreEvaluation extends Page implements HasTable
             )
             ->columns([
                 TextColumn::make('evaluation_status')
-                    ->label('Đề xuất')
+                    ->label('Đánh giá')
                     ->badge()
-                    ->formatStateUsing(fn (?EvaluationStatus $state): string => $state ? $state->icon().' '.$state->getLabel() : 'Chưa đánh giá'),
+                    ->state(fn (Store $record): EvaluationStatus => EvaluationStatus::fromAmounts(
+                        (float) $record->commissions_usd,
+                        (float) $record->ads_usd,
+                    )),
                 TextColumn::make('name')->label('Store')->searchable()->url(fn (Store $record) => StoreResource::getUrl('edit', ['record' => $record])),
+                TextColumn::make('commission_ads_ratio')
+                    ->label('Hoa hồng / Ads')
+                    ->state(function (Store $record): ?float {
+                        $ads = (float) $record->ads_usd;
+                        $commissions = (float) $record->commissions_usd;
+
+                        if ($ads <= 0) {
+                            return $commissions > 0 ? INF : null;
+                        }
+
+                        return round($commissions / $ads, 2);
+                    })
+                    ->formatStateUsing(function (?float $state): string {
+                        if ($state === null) {
+                            return 'Chưa đủ dữ liệu';
+                        }
+
+                        if (is_infinite($state)) {
+                            return '≥ 3 lần';
+                        }
+
+                        return rtrim(rtrim(number_format($state, 2, ',', '.'), '0'), ',').' lần';
+                    }),
                 TextColumn::make('ads_usd')->formatStateUsing(Money::formatter())->label('Chi phí Ads')
                     ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),
                 TextColumn::make('commissions_usd')->formatStateUsing(Money::formatter())->label('Hoa hồng')
@@ -97,7 +123,7 @@ class StoreEvaluation extends Page implements HasTable
                 TextColumn::make('status')->label('Trạng thái')->badge(),
             ])
             ->filters([
-                SelectFilter::make('evaluation_status')->label('Đề xuất')->options(EvaluationStatus::class),
+                SelectFilter::make('evaluation_status')->label('Đánh giá')->options(EvaluationStatus::class),
             ])
             ->defaultSort('name');
     }

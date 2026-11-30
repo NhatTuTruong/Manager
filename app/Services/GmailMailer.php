@@ -9,8 +9,13 @@ use Throwable;
 
 class GmailMailer
 {
-    public function send(GmailAccount $account, string $to, string $subject, string $body): string
+    public function send(GmailAccount $account, string|array $to, string $subject, string $body): string
     {
+        $recipients = PaymentReminderService::normalizeRecipients(is_array($to) ? $to : [$to]);
+
+        if ($recipients === []) {
+            throw new RuntimeException('Thiếu email người nhận.');
+        }
         $password = (string) $account->app_password;
 
         if (blank($password)) {
@@ -26,10 +31,10 @@ class GmailMailer
         Mail::purge($mailer);
 
         try {
-            Mail::mailer($mailer)->raw($body, function ($message) use ($account, $to, $subject): void {
+            Mail::mailer($mailer)->raw($body, function ($message) use ($account, $recipients, $subject): void {
                 $message
                     ->from($account->email, $account->name ?: (string) config('app.name'))
-                    ->to($to)
+                    ->to($recipients)
                     ->subject($subject);
             });
         } catch (Throwable $exception) {

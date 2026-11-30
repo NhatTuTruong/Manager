@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Enums\UserRole;
+use App\Models\StoreAssignment;
 use App\Models\User;
 use App\Services\CurrencyConverter;
 use Illuminate\Support\Facades\Auth;
@@ -9,15 +11,19 @@ use Illuminate\Support\Facades\Auth;
 /**
  * Resolves whose data the current request, command or webhook is working on.
  *
- * - Logged-in users only see their own records.
- * - Admins see every user's records (except personal settings), unless code
- *   explicitly runs "as" a specific owner.
+ * - Workspace chung cho dữ liệu kinh doanh, nhưng nhân viên (mọi role trừ admin)
+ *   chỉ thấy Store được phân công cho mình (xem assignedStoreIds()).
+ * - Admin thấy toàn bộ dữ liệu (kể cả khi chạy runAs() với id của admin).
+ * - Personal models (Cài đặt, Tiền tệ, Gmail) vẫn riêng từng user.
  * - Console commands and webhooks have no logged-in user, so they must wrap
  *   their work in runAs() / forEachUser().
  */
 final class Tenancy
 {
     private static ?int $override = null;
+
+    /** @var array<int, bool> */
+    private static array $adminIds = [];
 
     public static function id(): ?int
     {
@@ -39,7 +45,13 @@ final class Tenancy
     public static function viewsAll(): bool
     {
         if (self::$override !== null) {
-            return false;
+            $override = self::$override;
+
+            if (isset(self::$adminIds[$override])) {
+                return self::$adminIds[$override];
+            }
+
+            return self::$adminIds[$override] = (bool) User::query()->whereKey($override)->where('role', UserRole::Admin)->exists();
         }
 
         $user = Auth::user();
@@ -96,5 +108,35 @@ final class Tenancy
         User::query()->orderBy('id')->each(
             fn (User $user) => self::runAs($user, fn () => $callback($user)),
         );
+    }
+
+    /**
+     * Store mà user hiện tại được phép làm việc. Admin thấy tất cả (null = không
+     * giới hạn); nhân viên chỉ thấy các Store đang được phân công cho mình.
+     *
+     * @return list<int>|null
+     */
+    public static function assignedStoreIds(?int $userId = null): ?array
+    {
+        $userId ??= self::id();
+
+        if ($userId === null) {
+            return null;
+        }
+
+        $user = $userId === Auth::id() ? Auth::user() : User::query()->whereKey($userId)->first();
+
+        if ($user instanceof User && $user->isAdmin()) {
+            return null;
+        }
+
+        // Không dùng AssigneeScope ở đây để tránh vòng lặp: bảng phân công luôn đọc
+        // trực tiếp, nhân viên chưa được phân công Store nào thấy danh sách trống.
+        return StoreAssignment::query()->withoutGlobalScopes()
+            ->where('assignee_user_id', $userId)
+            ->where('is_active', true)
+            ->pluck('store_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
     }
 }

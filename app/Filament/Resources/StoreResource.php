@@ -9,6 +9,7 @@ use App\Enums\NavGroup;
 use App\Enums\PaymentMethod;
 use App\Enums\StoreStatus;
 use App\Filament\Concerns\RestrictsDataManagement;
+use App\Filament\Pages\GmailConnection;
 use App\Filament\Resources\StoreResource\Pages;
 use App\Filament\Resources\StoreResource\RelationManagers;
 use App\Models\Currency;
@@ -26,6 +27,7 @@ use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -77,9 +79,11 @@ class StoreResource extends Resource
                     Select::make('status')
                         ->label('Trạng thái')
                         ->options(StoreStatus::class)
-                        ->default(StoreStatus::Active)
+                        ->default(StoreStatus::Pending)
                         ->required(),
-                    TextInput::make('website')->label('Website')->url()->maxLength(255),
+                    TextInput::make('website')->label('Website chính thức')->url()->maxLength(255),
+                    TextInput::make('coupon_website')->label('Website coupon')->url()->maxLength(255),
+                    TextInput::make('coupon_url')->label('URL coupon')->url()->maxLength(2048)->columnSpanFull(),
                     Select::make('affiliate_network_id')
                         ->label('Mạng lưới Affiliate')
                         ->relationship('network', 'name')
@@ -90,6 +94,7 @@ class StoreResource extends Resource
                             TextInput::make('website')->label('Website')->url(),
                         ]),
                     Textarea::make('affiliate_link')->label('Affiliate Link')->rows(2)->columnSpanFull(),
+                    DatePicker::make('registered_at')->label('Ngày đăng ký'),
                 ]),
             'login' => Section::make('Đăng nhập sàn')
                 ->description('Link, email và mật khẩu đăng nhập mạng lưới Affiliate. Mật khẩu được mã hóa.')
@@ -108,7 +113,7 @@ class StoreResource extends Resource
                         ->revealable()
                         ->hiddenOn('view')
                         ->dehydrated(fn (?string $state): bool => filled($state)),
-                    TextInput::make('registration_email')->label('Gmail đăng ký')->email(),
+                    TextInput::make('registration_email')->label('Email đối tác')->email(),
                 ]),
             'payment' => Section::make('Hoa hồng & thanh toán')
                 ->columns(2)
@@ -149,8 +154,9 @@ class StoreResource extends Resource
                     DatePicker::make('last_order_at')->label('Đơn gần nhất'),
                 ]),
             'operations' => Section::make('Ads & vận hành')
-                ->columns(3)
+                ->columns(2)
                 ->schema([
+                    DatePicker::make('ads_started_at')->label('Ngày chạy Ads'),
                     Toggle::make('has_running_ads')->label('Đang chạy Ads'),
                     Toggle::make('account_locked')->label('Tài khoản bị khóa'),
                     Toggle::make('affiliate_link_changed')->label('Affiliate Link đã đổi'),
@@ -189,7 +195,7 @@ class StoreResource extends Resource
                 TextColumn::make('evaluation_status')
                     ->label('Đánh giá')
                     ->badge()
-                    ->formatStateUsing(fn (?EvaluationStatus $state): string => $state ? $state->icon().' '.$state->getLabel() : '—'),
+                    ->formatStateUsing(fn (?EvaluationStatus $state): string => $state?->getLabel() ?? '—'),
                 TextColumn::make('commission_rate')->label('Tỷ lệ hoa hồng')->suffix('%')->placeholder('—'),
                 TextColumn::make('payment_term_days')->label('Net')->placeholder('—'),
                 TextColumn::make('next_payment_date')->label('Ngày thanh toán dự kiến')->date('d/m/Y')->sortable(),
@@ -197,7 +203,10 @@ class StoreResource extends Resource
                 TextColumn::make('currency')->label('Tiền tệ')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('login_email')->label('Email đăng nhập')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('payment_method')->label('Thanh toán')->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('registration_email')->label('Gmail đăng ký')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('coupon_website')->label('Website coupon')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('registered_at')->label('Ngày đăng ký')->date('d/m/Y')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('ads_started_at')->label('Ngày chạy Ads')->date('d/m/Y')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('registration_email')->label('Email đối tác')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('affiliate_network_id')
@@ -243,7 +252,13 @@ class StoreResource extends Resource
             })
             ->schema([
                 TextInput::make('unpaid')->disabled()->label('Hoa hồng chưa thanh toán'),
-                TextInput::make('to')->email()->required()->label('Gửi tới'),
+                TagsInput::make('to')
+                    ->label('Gửi tới')
+                    ->placeholder('email@brand.com')
+                    ->splitKeys([',', 'Tab', 'Enter'])
+                    ->nestedRecursiveRules(['required', 'email'])
+                    ->required()
+                    ->helperText('Mỗi email là một thẻ. Nhập thêm rồi nhấn Tab, Enter hoặc dấu phẩy.'),
                 TextInput::make('subject')->label('Tiêu đề')->required(),
                 Textarea::make('body')->label('Nội dung')->rows(12)->required(),
                 Select::make('when')
@@ -279,6 +294,12 @@ class StoreResource extends Resource
                         scheduledFor: $scheduledFor,
                     );
                 } catch (\Throwable $exception) {
+                    if ($exception->getMessage() === PaymentReminderService::MISSING_CONNECTION_MESSAGE) {
+                        GmailConnection::notifyNotConnected();
+
+                        return;
+                    }
+
                     Notification::make()
                         ->title('Không gửi được email')
                         ->body($exception->getMessage())
@@ -319,7 +340,7 @@ class StoreResource extends Resource
 
     public static function getGloballySearchableAttributes(): array
     {
-        return ['name', 'website', 'registration_email', 'login_email', 'login_username'];
+        return ['name', 'website', 'coupon_website', 'coupon_url', 'registration_email', 'login_email', 'login_username'];
     }
 
     private static function paymentMethodUsesEmail(mixed $method): bool

@@ -7,9 +7,11 @@ use App\Models\AdCost;
 use App\Models\AppSetting;
 use App\Models\GoogleAdsAccount;
 use App\Models\GoogleAdsCampaign;
+use App\Models\Store;
 use App\Models\User;
 use App\Services\AdCostArchiveService;
 use App\Services\GoogleAdsCampaignWriter;
+use App\Support\GoogleAdsScript;
 use App\Support\Tenancy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -140,8 +142,8 @@ class GoogleAdsScriptIngestTest extends TestCase
     public function test_campaign_name_matching_ignores_case_accents_and_separators(): void
     {
         $stores = collect([
-            new \App\Models\Store(['name' => 'Pet Passion']),
-            new \App\Models\Store(['name' => 'Pet']),
+            new Store(['name' => 'Pet Passion']),
+            new Store(['name' => 'Pet']),
         ]);
 
         $matched = app(GoogleAdsCampaignWriter::class)->matchStore('US | PET-PASSION | Search', $stores);
@@ -152,7 +154,7 @@ class GoogleAdsScriptIngestTest extends TestCase
 
     public function test_campaign_catalog_can_be_sent_in_multiple_requests(): void
     {
-        $this->assertStringContainsString('campaigns.slice(i, i + CAMPAIGN_CHUNK)', \App\Support\GoogleAdsScript::render('/ingest', 'secret'));
+        $this->assertStringContainsString('campaigns.slice(i, i + CAMPAIGN_CHUNK)', GoogleAdsScript::render('/ingest', 'secret'));
     }
 
     public function test_cost_history_and_monthly_snapshots_survive_resync(): void
@@ -221,7 +223,7 @@ class GoogleAdsScriptIngestTest extends TestCase
             ->assertSee('X-Api-Secret', false);
     }
 
-    public function test_ingest_only_touches_data_of_the_secret_owner(): void
+    public function test_ingest_uses_shared_workspace_regardless_of_secret_owner(): void
     {
         $other = User::factory()->create();
         Tenancy::runAs($other, function (): void {
@@ -232,8 +234,8 @@ class GoogleAdsScriptIngestTest extends TestCase
             ->assertOk()
             ->assertJson(['account' => '123-456-7890', 'ignored_disabled' => true, 'saved' => 0]);
 
-        $this->assertSame(2, GoogleAdsAccount::withoutGlobalScopes()->where('customer_id', '123-456-7890')->count());
-        $this->assertSame(1, GoogleAdsAccount::withoutGlobalScopes()->where('user_id', $other->id)->count());
+        // Workspace chung: không tách tài khoản Ads theo user nữa, dùng lại tài khoản chung.
+        $this->assertSame(1, GoogleAdsAccount::withoutGlobalScopes()->where('customer_id', '123-456-7890')->count());
         $this->assertDatabaseMissing('google_ads_campaigns', ['external_campaign_id' => '998877']);
     }
 

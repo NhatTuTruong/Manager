@@ -8,6 +8,8 @@ use App\Services\StoreMetricsService;
 use App\Support\Money;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\HtmlString;
 
 class EditStore extends EditRecord
 {
@@ -21,21 +23,43 @@ class EditStore extends EditRecord
         ];
     }
 
-    public function getHeading(): string|\Illuminate\Contracts\Support\Htmlable
+    public function getHeading(): string|Htmlable
     {
         return $this->getRecord()->name;
     }
 
-    public function getSubheading(): string|\Illuminate\Contracts\Support\Htmlable|null
+    public function getSubheading(): string|Htmlable|null
     {
         $metrics = app(StoreMetricsService::class)->forStore($this->getRecord());
         $evaluation = app(StoreEvaluator::class)->refresh($this->getRecord());
+        $profit = (float) $metrics['estimated_profit'];
+        $unpaid = (float) $metrics['unpaid_usd'];
+        $ratio = $metrics['commission_ads_ratio'];
 
-        return $evaluation->icon().' '.$evaluation->getLabel()
-            .' · Hoa hồng '.Money::usd($metrics['commissions_usd'])
-            .' · Đã nhận '.Money::usd($metrics['payments_usd'])
-            .' · Còn lại '.Money::usd($metrics['unpaid_usd'])
-            .' · Chi phí Ads '.Money::usd($metrics['ads_usd'])
-            .' · LN tạm tính '.Money::usd($metrics['estimated_profit']);
+        $ratioLabel = match (true) {
+            $ratio === null => 'Chưa đủ dữ liệu',
+            is_infinite((float) $ratio) => '≥ 3 lần',
+            default => rtrim(rtrim(number_format((float) $ratio, 2, ',', '.'), '0'), ',').' lần',
+        };
+
+        return new HtmlString(view('filament.stores.edit-metrics', [
+            'evaluation' => $evaluation,
+            'metrics' => [
+                ['label' => 'Hoa hồng / Ads', 'value' => $ratioLabel],
+                ['label' => 'Hoa hồng', 'value' => Money::usd($metrics['commissions_usd'])],
+                ['label' => 'Đã nhận', 'value' => Money::usd($metrics['payments_usd'])],
+                [
+                    'label' => 'Còn lại',
+                    'value' => Money::usd($unpaid),
+                    'tone' => $unpaid > 0 ? 'warn' : null,
+                ],
+                ['label' => 'Chi phí Ads', 'value' => Money::usd($metrics['ads_usd'])],
+                [
+                    'label' => 'LN tạm tính',
+                    'value' => Money::usd($profit),
+                    'tone' => $profit > 0 ? 'up' : ($profit < 0 ? 'down' : null),
+                ],
+            ],
+        ])->render());
     }
 }

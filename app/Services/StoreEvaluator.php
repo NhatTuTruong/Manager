@@ -3,9 +3,7 @@
 namespace App\Services;
 
 use App\Enums\EvaluationStatus;
-use App\Models\AppSetting;
 use App\Models\Store;
-use App\Support\Tenancy;
 
 class StoreEvaluator
 {
@@ -13,30 +11,25 @@ class StoreEvaluator
 
     public function evaluate(Store $store): EvaluationStatus
     {
-        $settings = Tenancy::runAs($store->user_id, fn (): AppSetting => AppSetting::current());
         $data = $this->metrics->forStore($store);
-        $profit = $data['estimated_profit'];
-        $roi = $data['estimated_roi'];
-        $stop = (float) $settings->loss_stop_usd;
-        $scale = (float) $settings->roi_scale_up_percent;
 
-        if ($profit <= -$stop) {
-            return EvaluationStatus::Stop;
+        return EvaluationStatus::fromAmounts(
+            (float) $data['commissions_usd'],
+            (float) $data['ads_usd'],
+        );
+    }
+
+    public function commissionAdsRatio(Store $store): ?float
+    {
+        $data = $this->metrics->forStore($store);
+        $commissions = (float) $data['commissions_usd'];
+        $ads = (float) $data['ads_usd'];
+
+        if ($ads <= 0) {
+            return $commissions > 0 ? INF : null;
         }
 
-        if ($roi !== null && $roi >= $scale && $profit > 0) {
-            return EvaluationStatus::ScaleUp;
-        }
-
-        if ($data['ads_usd'] <= 0 && $data['commissions_usd'] > 0) {
-            return EvaluationStatus::ScaleUp;
-        }
-
-        if ($profit < 0) {
-            return EvaluationStatus::Maintain;
-        }
-
-        return EvaluationStatus::Maintain;
+        return round($commissions / $ads, 4);
     }
 
     public function refresh(Store $store): EvaluationStatus

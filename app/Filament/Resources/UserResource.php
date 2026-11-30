@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Enums\EmploymentStatus;
 use App\Enums\NavGroup;
 use App\Enums\UserPermission;
 use App\Enums\UserRole;
@@ -11,16 +12,17 @@ use BackedEnum;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
-use Filament\Notifications\Notification;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\CheckboxList;
-use Filament\Schemas\Components\Utilities\Set;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -81,6 +83,9 @@ class UserResource extends Resource
                 TextInput::make('email')->label('Email')->email()->required()->unique(ignoreRecord: true)->maxLength(255),
                 TextInput::make('password')->label('Mật khẩu')->password()->revealable()->minLength(8)->required(fn (string $operation): bool => $operation === 'create')->dehydrated(fn (?string $state): bool => filled($state)),
                 Select::make('role')->label('Vai trò')->options(UserRole::class)->required()->default(UserRole::Viewer),
+                TextInput::make('phone')->label('Số điện thoại')->tel()->maxLength(32),
+                DatePicker::make('started_at')->label('Ngày bắt đầu làm việc')->native(false)->displayFormat('d/m/Y'),
+                Select::make('employment_status')->label('Trạng thái làm việc')->options(EmploymentStatus::class)->default(EmploymentStatus::Working),
                 Checkbox::make('select_all_permissions')
                     ->label('Chọn tất cả quyền')
                     ->live()
@@ -119,9 +124,12 @@ class UserResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('name')->label('Họ tên')->searchable()->sortable(),
+                TextColumn::make('phone')->label('Số điện thoại')->searchable()->placeholder('—')->toggleable(),
                 TextColumn::make('email')->label('Email')->searchable(),
                 TextColumn::make('role')->label('Vai trò')->badge(),
-                TextColumn::make('created_at')->label('Ngày tạo')->dateTime('d/m/Y H:i')->sortable(),
+                TextColumn::make('started_at')->label('Ngày bắt đầu')->date('d/m/Y')->sortable()->placeholder('—')->toggleable(),
+                TextColumn::make('employment_status')->label('Trạng thái')->badge()->toggleable(),
+                TextColumn::make('created_at')->label('Ngày tạo')->dateTime('d/m/Y H:i')->sortable()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->recordActions([
                 EditAction::make(),

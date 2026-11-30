@@ -27,6 +27,6 @@ class ListCommissions extends ListRecords
     public function table(Table $table): Table
     {
         return parent::table($table)
-            ->modifyQueryUsing(fn (Builder $query): Builder => $this->applyPeriodFilter($query, 'occurred_on'));
+            ->modifyQueryUsing(fn (Builder $query): Builder => $this->applyPeriodFilter($query->withCumulative(), 'occurred_on'));
     }
 }

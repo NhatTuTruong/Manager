@@ -3,7 +3,9 @@
 namespace App\Filament\Pages;
 
 use App\Enums\NavGroup;
+use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Models\GmailAccount;
+use App\Services\PaymentReminderService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Component;
@@ -17,7 +19,7 @@ use Illuminate\Contracts\Support\Htmlable;
 
 class GmailConnection extends Page
 {
-    use \App\Filament\Concerns\ChecksSidebarPermission;
+    use ChecksSidebarPermission;
 
     protected static ?string $permissionKey = 'gmail_connection';
 
@@ -32,6 +34,22 @@ class GmailConnection extends Page
     protected static ?int $navigationSort = 0;
 
     protected string $view = 'filament.pages.gmail-connection';
+
+    public static function notifyNotConnected(): void
+    {
+        Notification::make()
+            ->title('Chưa kết nối Gmail')
+            ->body(PaymentReminderService::MISSING_CONNECTION_MESSAGE)
+            ->warning()
+            ->persistent()
+            ->actions([
+                Action::make('openGmailConnection')
+                    ->label('Kết nối Gmail')
+                    ->url(static::getUrl())
+                    ->button(),
+            ])
+            ->send();
+    }
 
     #[Unexposed]
     public function getSubheading(): string|Htmlable|null

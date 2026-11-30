@@ -16,9 +16,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Every record belongs to one user (column user_id). Queries are filtered to the
- * current owner, new records get the owner automatically, and links to another
- * user's records are rejected.
+ * Shared workspace: business records are visible to every signed-in user.
+ * New records still store the creator in user_id (for traceability), and links
+ * between business records are unrestricted. Only personal models (settings,
+ * exchange rates, mailboxes) stay private per user and keep strict owner guards.
  *
  * @mixin Model
  */
@@ -51,6 +52,22 @@ trait BelongsToOwner
     }
 
     protected function assignOwner(): void
+    {
+        // Workspace chung: bản ghi kinh doanh vẫn lưu user_id người tạo (để biết ai tạo),
+        // nhưng không chặn liên kết chéo giữa các owner. Chỉ model personal (Cài đặt,
+        // Tiền tệ, Gmail) giữ ràng buộc owner nghiêm ngặt.
+        if (static::isPersonalToOwner()) {
+            $this->assignPersonalOwner();
+
+            return;
+        }
+
+        if (! $this->exists && $this->getAttribute('user_id') === null) {
+            $this->setAttribute('user_id', $this->inheritedOwnerId() ?? Tenancy::id());
+        }
+    }
+
+    protected function assignPersonalOwner(): void
     {
         if (! $this->exists && $this->getAttribute('user_id') === null) {
             $inherited = $this->inheritedOwnerId();
@@ -102,6 +119,12 @@ trait BelongsToOwner
 
     protected function guardOwnerReferences(): void
     {
+        // Workspace chung: bản ghi kinh doanh được liên kết tự do. Chỉ model personal
+        // mới chặn liên kết tới dữ liệu của user khác.
+        if (! static::isPersonalToOwner()) {
+            return;
+        }
+
         $ownerId = $this->getAttribute('user_id');
 
         if ($ownerId === null) {

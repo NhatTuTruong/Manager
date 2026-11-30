@@ -7,6 +7,8 @@ use App\Enums\EmailProvider;
 use App\Enums\EmailTrigger;
 use App\Enums\NavGroup;
 use App\Filament\Concerns\ChecksDataManagement;
+use App\Filament\Concerns\ChecksSidebarPermission;
+use App\Filament\Pages\GmailConnection;
 use App\Filament\Resources\EmailLogResource\Pages;
 use App\Models\EmailLog;
 use App\Services\PaymentReminderService;
@@ -26,7 +28,7 @@ use Throwable;
 class EmailLogResource extends Resource
 {
     use ChecksDataManagement;
-    use \App\Filament\Concerns\ChecksSidebarPermission;
+    use ChecksSidebarPermission;
 
     protected static ?string $permissionKey = 'email_logs';
 
@@ -105,6 +107,12 @@ class EmailLogResource extends Resource
                             app(PaymentReminderService::class)->deliver($record);
                             Notification::make()->title('Đã gửi email.')->success()->send();
                         } catch (Throwable $exception) {
+                            if ($exception->getMessage() === PaymentReminderService::MISSING_CONNECTION_MESSAGE) {
+                                GmailConnection::notifyNotConnected();
+
+                                return;
+                            }
+
                             Notification::make()->title('Gửi email thất bại')->body($exception->getMessage())->danger()->send();
                         }
                     }),

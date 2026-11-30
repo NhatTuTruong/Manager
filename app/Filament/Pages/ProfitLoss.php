@@ -2,7 +2,9 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\EvaluationStatus;
 use App\Enums\NavGroup;
+use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Filament\Concerns\InteractsWithPeriodFilter;
 use App\Filament\Resources\StoreResource;
 use App\Models\Store;
@@ -22,9 +24,9 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 
 class ProfitLoss extends Page implements HasTable
 {
+    use ChecksSidebarPermission;
     use InteractsWithPeriodFilter;
     use InteractsWithTable;
-    use \App\Filament\Concerns\ChecksSidebarPermission;
 
     protected static ?string $permissionKey = 'profit_loss';
 
@@ -70,6 +72,12 @@ class ProfitLoss extends Page implements HasTable
                     ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),
                 TextColumn::make('payments_usd')->label('Đã nhận')->formatStateUsing(Money::formatter())->sortable()
                     ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),
+                TextColumn::make('remaining_receivable')
+                    ->label('Còn phải nhận')
+                    ->state(fn (Store $record): float => (float) $record->commissions_usd - (float) $record->payments_usd)
+                    ->formatStateUsing(Money::formatter())
+                    ->color(fn (Store $record): string => ((float) $record->commissions_usd - (float) $record->payments_usd) >= 0 ? 'warning' : 'success')
+                    ->summarize($this->remainingSummary()),
                 TextColumn::make('estimated_profit')
                     ->label('LN tạm tính')
                     ->state(fn (Store $record): float => (float) $record->commissions_usd - (float) $record->ads_usd)
@@ -94,10 +102,24 @@ class ProfitLoss extends Page implements HasTable
 
                         return number_format($roi, 1).'%';
                     }),
-                TextColumn::make('evaluation_status')->badge()->label('Đánh giá'),
+                TextColumn::make('evaluation_status')
+                    ->label('Đánh giá')
+                    ->badge()
+                    ->state(fn (Store $record): EvaluationStatus => EvaluationStatus::fromAmounts(
+                        (float) $record->commissions_usd,
+                        (float) $record->ads_usd,
+                    )),
             ])
             ->defaultSort('name')
             ->paginated([10, 25, 50, 100]);
+    }
+
+    private function remainingSummary(): Summarizer
+    {
+        return Summarizer::make('total')
+            ->label('Tổng')
+            ->formatStateUsing(Money::formatter())
+            ->using(fn (QueryBuilder $query): float => round((float) $query->sum('commissions_usd') - (float) $query->sum('payments_usd'), 2));
     }
 
     private function profitSummary(string $incomeColumn): Summarizer

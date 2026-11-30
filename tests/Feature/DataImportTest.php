@@ -23,6 +23,7 @@ class DataImportTest extends TestCase
 
         $this->seed();
         $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());
+        Store::query()->firstOrCreate(['name' => 'NIIMBOT']);
     }
 
     public function test_history_lists_imports_and_restore_reverts_updates_and_inserts(): void
@@ -33,12 +34,12 @@ class DataImportTest extends TestCase
         $this->get('/data-imports')->assertOk()->assertSee('hoa-hong.csv');
         $this->assertSame(2, $batch->affected_records);
         $this->assertSame('25.00', $existing->fresh()->amount);
-        $this->assertDatabaseHas('commissions', ['order_reference' => 'IMPORT-NEW']);
+        $this->assertTrue(Commission::query()->whereOrderReference('IMPORT-NEW')->exists());
 
         app(DataImportService::class)->restore($batch);
 
         $this->assertSame('10.00', $existing->fresh()->amount);
-        $this->assertDatabaseMissing('commissions', ['order_reference' => 'IMPORT-NEW']);
+        $this->assertFalse(Commission::query()->whereOrderReference('IMPORT-NEW')->exists());
         $this->assertNotNull($batch->fresh()->restored_at);
     }
 
@@ -53,7 +54,7 @@ class DataImportTest extends TestCase
             $this->fail('Restoring over a later edit must fail.');
         } catch (DomainException) {
             $this->assertSame('99.00', $existing->fresh()->amount);
-            $this->assertDatabaseHas('commissions', ['order_reference' => 'IMPORT-NEW']);
+            $this->assertTrue(Commission::query()->whereOrderReference('IMPORT-NEW')->exists());
             $this->assertNull($batch->fresh()->restored_at);
         }
     }
@@ -88,7 +89,7 @@ class DataImportTest extends TestCase
             $this->assertSame('Invalid file', $exception->getMessage());
         }
 
-        $this->assertDatabaseMissing('commissions', ['order_reference' => 'IMPORT-PARTIAL']);
+        $this->assertFalse(Commission::query()->whereOrderReference('IMPORT-PARTIAL')->exists());
         $this->assertDatabaseCount('data_imports', 0);
     }
 

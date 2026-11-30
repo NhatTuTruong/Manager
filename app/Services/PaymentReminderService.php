@@ -11,32 +11,48 @@ use App\Models\GmailAccount;
 use App\Models\Store;
 use App\Support\Tenancy;
 use Carbon\CarbonInterface;
-use Illuminate\Support\Facades\Mail;
+use RuntimeException;
 use Throwable;
 
 class PaymentReminderService
 {
+    public const MISSING_CONNECTION_MESSAGE = 'Chưa kết nối Gmail. Hãy vào menu Kết nối Gmail, thêm hộp thư và mật khẩu ứng dụng rồi thử gửi lại.';
+
     public function __construct(
         private StoreMetricsService $metrics,
         private GmailMailer $gmail,
     ) {}
 
+    public function connectedAccount(?int $userId): ?GmailAccount
+    {
+        // Workspace chung: ưu tiên Gmail của người đang gửi, thiếu thì dùng của chủ bản ghi.
+        return Tenancy::runAs($userId ?? Tenancy::id(), fn (): ?GmailAccount => GmailAccount::defaultActive());
+    }
+
+    public function requireConnectedAccount(?int $userId): GmailAccount
+    {
+        $account = $this->connectedAccount($userId);
+
+        if ($account === null) {
+            throw new RuntimeException(self::MISSING_CONNECTION_MESSAGE);
+        }
+
+        return $account;
+    }
+
     /**
-     * @return array{to: string, subject: string, body: string, template: ?EmailTemplate}
+     * @return array{to: list<string>, subject: string, body: string, template: ?EmailTemplate}
      */
     public function draft(Store $store): array
     {
-        $template = Tenancy::runAs($store->user_id, fn (): ?EmailTemplate => EmailTemplate::query()
+        $template = EmailTemplate::query()
             ->where('type', 'payment_reminder')
             ->where('is_default', true)
             ->first()
-            ?? EmailTemplate::query()->where('type', 'payment_reminder')->first());
+            ?? EmailTemplate::query()->where('type', 'payment_reminder')->first();
 
         $metrics = $this->metrics->forStore($store);
-        $contact = $store->contacts()->orderByRaw("type = 'payment_support' desc")->first();
-        $to = $contact?->email
-            ?? $store->registration_email
-            ?? '';
+        $to = $this->recipientsFor($store);
 
         $replacements = [
             '{{store_name}}' => $store->name,
@@ -58,9 +74,45 @@ class PaymentReminderService
         ];
     }
 
+    /** @return list<string> */
+    public function recipientsFor(Store $store): array
+    {
+        $contactEmails = $store->contacts()
+            ->whereNotNull('email')
+            ->orderByRaw("type = 'payment_support' desc")
+            ->pluck('email');
+
+        return self::normalizeRecipients($contactEmails->merge([
+            $store->registration_email,
+            $store->login_email,
+            $store->payment_email,
+        ]));
+    }
+
+    /**
+     * @param  iterable<string|null>  $emails
+     * @return list<string>
+     */
+    public static function normalizeRecipients(iterable $emails): array
+    {
+        $normalized = [];
+
+        foreach ($emails as $email) {
+            foreach (preg_split('/[,\s;]+/', (string) $email) ?: [] as $part) {
+                $part = mb_strtolower(trim($part));
+
+                if ($part !== '' && filter_var($part, FILTER_VALIDATE_EMAIL) && ! in_array($part, $normalized, true)) {
+                    $normalized[] = $part;
+                }
+            }
+        }
+
+        return array_values($normalized);
+    }
+
     public function send(
         Store $store,
-        string $to,
+        string|array $to,
         string $subject,
         string $body,
         ?EmailTemplate $template = null,
@@ -68,15 +120,23 @@ class PaymentReminderService
         ?CarbonInterface $scheduledFor = null,
         ?EmailLog $existing = null,
     ): EmailLog {
+        $recipients = self::normalizeRecipients(is_array($to) ? $to : [$to]);
+
+        if ($recipients === []) {
+            throw new RuntimeException('Thiếu email người nhận.');
+        }
+
+        $this->requireConnectedAccount(Tenancy::id() ?? $store->user_id);
+
         $log = $existing ?? EmailLog::query()->create([
             'store_id' => $store->id,
             'email_template_id' => $template?->id,
-            'to_email' => $to,
+            'to_email' => implode(', ', $recipients),
             'subject' => $subject,
             'body' => $body,
             'status' => EmailLogStatus::Draft,
             'trigger' => $trigger,
-            'provider' => EmailProvider::Mail,
+            'provider' => EmailProvider::Gmail,
         ]);
 
         if ($scheduledFor !== null && $scheduledFor->isFuture()) {
@@ -97,34 +157,25 @@ class PaymentReminderService
         $log->increment('attempt_count');
 
         try {
-            $account = Tenancy::runAs($log->user_id, fn (): ?GmailAccount => GmailAccount::defaultActive());
+            $account = $this->requireConnectedAccount($log->user_id ?? Tenancy::id());
 
-            if ($account) {
-                $messageId = $this->gmail->send($account, $log->to_email, $log->subject, $log->body);
-                $log->update([
-                    'gmail_account_id' => $account->id,
-                    'from_email' => $account->email,
-                    'provider' => EmailProvider::Gmail,
-                    'gmail_message_id' => $messageId,
-                    'status' => EmailLogStatus::Sent,
-                    'sent_at' => now(),
-                    'error_message' => null,
-                ]);
-
-                return $log->fresh();
-            }
-
-            Mail::raw($log->body, function ($message) use ($log): void {
-                $message->to($log->to_email)->subject($log->subject);
-            });
-
+            $messageId = $this->gmail->send(
+                $account,
+                self::normalizeRecipients([$log->to_email]),
+                $log->subject,
+                $log->body,
+            );
             $log->update([
-                'from_email' => config('mail.from.address'),
-                'provider' => EmailProvider::Mail,
+                'gmail_account_id' => $account->id,
+                'from_email' => $account->email,
+                'provider' => EmailProvider::Gmail,
+                'gmail_message_id' => $messageId,
                 'status' => EmailLogStatus::Sent,
                 'sent_at' => now(),
                 'error_message' => null,
             ]);
+
+            return $log->fresh();
         } catch (Throwable $exception) {
             $log->update([
                 'status' => EmailLogStatus::Failed,

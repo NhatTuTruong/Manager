@@ -12,6 +12,7 @@ enum NavGroup: string implements HasLabel
     case Advertising = 'Advertising';
     case Automation = 'Automation';
     case Insights = 'Insights';
+    case Hr = 'Hr';
     case System = 'System';
 
     public function getLabel(): string
@@ -23,6 +24,7 @@ enum NavGroup: string implements HasLabel
             self::Advertising => 'Quảng cáo',
             self::Automation => 'Tự động hóa',
             self::Insights => 'Phân tích',
+            self::Hr => 'Nhân sự',
             self::System => 'Hệ thống',
         };
     }

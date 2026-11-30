@@ -5,8 +5,10 @@ namespace App\Models;
 use App\Enums\CommissionStatus;
 use App\Models\Concerns\BelongsToOwner;
 use App\Services\CurrencyConverter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Query\Expression;
 
 class Commission extends Model
 {
@@ -21,6 +23,7 @@ class Commission extends Model
         'amount_usd',
         'status',
         'order_reference',
+        'order_count',
         'notes',
     ];
 
@@ -31,6 +34,8 @@ class Commission extends Model
             'amount' => 'decimal:2',
             'amount_usd' => 'decimal:2',
             'status' => CommissionStatus::class,
+            'order_reference' => 'array',
+            'order_count' => 'integer',
         ];
     }
 
@@ -45,11 +50,98 @@ class Commission extends Model
                 $commission->amount_usd = app(CurrencyConverter::class)
                     ->toUsd((float) $commission->amount, $commission->currency ?? 'USD');
             }
+
+            $codes = static::normalizeOrderReferences($commission->order_reference);
+            $commission->order_reference = $codes === [] ? null : $codes;
+
+            if ($commission->order_count === null && $codes !== []) {
+                $commission->order_count = count($codes);
+            }
         });
     }
 
     public function store(): BelongsTo
     {
         return $this->belongsTo(Store::class);
+    }
+
+    /**
+     * @param  Builder<Commission>  $query
+     * @return Builder<Commission>
+     */
+    public function scopeWithCumulative(Builder $query): Builder
+    {
+        $table = $query->getModel()->getTable();
+        $columns = $query->getQuery()->columns ?? [];
+
+        foreach ($columns as $column) {
+            if ($column instanceof Expression && str_contains($column->getValue($query->getQuery()->getGrammar()), 'as cumulative_usd')) {
+                return $query;
+            }
+        }
+
+        if ($columns === []) {
+            $query->select("{$table}.*");
+        }
+
+        return $query->selectRaw(
+            "(SELECT COALESCE(SUM(c2.amount_usd), 0)
+                FROM {$table} AS c2
+                WHERE c2.store_id = {$table}.store_id
+                  AND (c2.user_id = {$table}.user_id OR (c2.user_id IS NULL AND {$table}.user_id IS NULL))
+                  AND c2.status != ?
+                  AND (
+                    c2.occurred_on < {$table}.occurred_on
+                    OR (c2.occurred_on = {$table}.occurred_on AND c2.id <= {$table}.id)
+                  )
+            ) as cumulative_usd",
+            [CommissionStatus::Rejected->value],
+        );
+    }
+
+    /**
+     * @param  Builder<Commission>  $query
+     * @return Builder<Commission>
+     */
+    public function scopeWhereOrderReference(Builder $query, string $code): Builder
+    {
+        $encoded = json_encode([$code]);
+
+        return $query->where(function (Builder $inner) use ($code, $encoded): void {
+            $inner->where('order_reference', $code)
+                ->orWhere('order_reference', $encoded)
+                ->orWhereJsonContains('order_reference', $code);
+        });
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function normalizeOrderReferences(mixed $value): array
+    {
+        if ($value === null || $value === '') {
+            return [];
+        }
+
+        if (is_array($value)) {
+            $parts = $value;
+        } else {
+            $decoded = json_decode((string) $value, true);
+            $parts = is_array($decoded)
+                ? $decoded
+                : (preg_split('/[\s,;|]+/u', (string) $value) ?: []);
+        }
+
+        $codes = [];
+
+        foreach ($parts as $part) {
+            $part = trim((string) $part);
+
+            if ($part !== '' && ! in_array($part, $codes, true)) {
+                $codes[] = $part;
+            }
+        }
+
+        return $codes;
     }
 }

@@ -7,11 +7,11 @@ use App\Support\Tenancy;
 use Closure;
 use DomainException;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Validation\ValidationException;
-use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class DataImportService
 {
@@ -34,6 +34,7 @@ class DataImportService
 
     /**
      * @template TResult
+     *
      * @param  Closure(): TResult  $importer
      * @return TResult
      */
@@ -46,7 +47,8 @@ class DataImportService
         $this->changes = [];
 
         try {
-            return Tenancy::ownOnly(fn (): mixed => DB::transaction(function () use ($type, $filename, $importer): mixed {
+            // Workspace chung: import ghi vào dữ liệu chung, vẫn lưu user_id người nhập để truy vết.
+            return DB::transaction(function () use ($type, $filename, $importer): mixed {
                 $result = $importer();
                 $records = array_unique(array_map(fn (array $change): string => $change['table'].':'.$change['id'], $this->changes));
 
@@ -59,7 +61,7 @@ class DataImportService
                 ]);
 
                 return $result;
-            }));
+            });
         } finally {
             $this->changes = null;
             $this->before = [];

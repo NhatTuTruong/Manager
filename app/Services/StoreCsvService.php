@@ -17,14 +17,18 @@ class StoreCsvService
     {
         return [
             'Tên Store',
-            'Website',
+            'Website chính thức',
+            'Website coupon',
+            'URL coupon',
             'Affiliate Link',
             'Mạng lưới Affiliate',
             'Link đăng nhập',
             'Email đăng nhập',
+            'Email đối tác',
+            'Ngày đăng ký',
+            'Ngày chạy Ads',
             'Tài khoản đăng nhập',
             'Mật khẩu',
-            'Gmail đăng ký',
             'Tỷ lệ hoa hồng',
             'Số ngày thanh toán',
             'Tiền tệ',
@@ -47,13 +51,17 @@ class StoreCsvService
             fputcsv($out, [
                 'NIIMBOT',
                 'https://niimbot.example',
+                'https://coupon.niimbot.example',
+                'https://niimbot.example/coupon/AFF',
                 'https://go.example/niimbot',
                 'Amazon Associates',
                 'https://app.example/login',
                 'login@example.com',
+                'partner@example.com',
+                now()->subMonths(6)->format('d/m/Y'),
+                now()->subMonths(5)->format('d/m/Y'),
                 'niimbot',
                 '',
-                'ads@example.com',
                 '8',
                 '30',
                 'USD',
@@ -103,15 +111,21 @@ class StoreCsvService
             $rate = $this->cell($row, $map, 'commission_rate');
             $term = $this->cell($row, $map, 'payment_term_days');
             $nextPayment = app(TabularImport::class)->parseDate($this->cell($row, $map, 'next_payment_date'));
+            $registeredAt = app(TabularImport::class)->parseDate($this->cell($row, $map, 'registered_at'));
+            $adsStartedAt = app(TabularImport::class)->parseDate($this->cell($row, $map, 'ads_started_at'));
             $password = $this->cell($row, $map, 'login_password');
             $method = $this->parsePaymentMethod($this->cell($row, $map, 'payment_method'));
 
             $attributes = [
                 'website' => $this->nullable($this->cell($row, $map, 'website')),
+                'coupon_website' => $this->nullable($this->cell($row, $map, 'coupon_website')),
+                'coupon_url' => $this->nullable($this->cell($row, $map, 'coupon_url')),
                 'affiliate_link' => $this->nullable($this->cell($row, $map, 'affiliate_link')),
                 'login_url' => $this->nullable($this->cell($row, $map, 'login_url')),
                 'affiliate_network_id' => $networkId,
                 'registration_email' => $this->nullable($this->cell($row, $map, 'registration_email')),
+                'registered_at' => $registeredAt?->toDateString(),
+                'ads_started_at' => $adsStartedAt?->toDateString(),
                 'login_email' => $this->nullable($this->cell($row, $map, 'login_email')),
                 'login_username' => $this->nullable($this->cell($row, $map, 'login_username')),
                 'commission_rate' => $rate !== '' ? $rate : null,
@@ -157,7 +171,13 @@ class StoreCsvService
             'ten store' => 'name',
             'store' => 'name',
             'website' => 'website',
+            'website chinh thuc' => 'website',
             'dia chi website' => 'website',
+            'coupon website' => 'coupon_website',
+            'website coupon' => 'coupon_website',
+            'coupon url' => 'coupon_url',
+            'url coupon' => 'coupon_url',
+            'link coupon' => 'coupon_url',
             'affiliate link' => 'affiliate_link',
             'link affiliate' => 'affiliate_link',
             'network' => 'network',
@@ -168,6 +188,11 @@ class StoreCsvService
             'link dang nhap vao san' => 'login_url',
             'registration email' => 'registration_email',
             'gmail dang ky' => 'registration_email',
+            'email doi tac' => 'registration_email',
+            'registered at' => 'registered_at',
+            'ngay dang ky' => 'registered_at',
+            'ads started at' => 'ads_started_at',
+            'ngay chay ads' => 'ads_started_at',
             'login email' => 'login_email',
             'email dang nhap' => 'login_email',
             'login username' => 'login_username',
@@ -221,7 +246,14 @@ class StoreCsvService
             }
         }
 
-        return StoreStatus::tryFrom(strtolower(trim($value))) ?? StoreStatus::Active;
+        return match ($folded) {
+            'dang thu nghiem' => StoreStatus::Testing,
+            'chua chay ads', 'chua ads' => StoreStatus::NoAds,
+            'dang day manh', 'day manh' => StoreStatus::Scaling,
+            'khong hieu qua', 'da dong', 'da ngung hop tac', 'ngung' => StoreStatus::Inactive,
+            'bi khoa', 'khoa' => StoreStatus::Locked,
+            default => StoreStatus::tryFrom(str_replace(' ', '_', $folded)) ?? StoreStatus::Active,
+        };
     }
 
     private function parsePaymentMethod(string $value): ?PaymentMethod

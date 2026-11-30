@@ -35,7 +35,8 @@ class StoreMetricsService
      *     actual_profit: float,
      *     estimated_roi: float|null,
      *     actual_roi: float|null,
-     *     avg_cpc: float|null
+     *     avg_cpc: float|null,
+     *     commission_ads_ratio: float|null
      * }
      */
     public function forStore(Store $store, ?Carbon $from = null, ?Carbon $to = null): array
@@ -97,6 +98,7 @@ class StoreMetricsService
             'estimated_roi' => $ads > 0 ? round(($estimatedProfit / $ads) * 100, 2) : null,
             'actual_roi' => $ads > 0 ? round(($actualProfit / $ads) * 100, 2) : null,
             'avg_cpc' => $clicks > 0 && $ads > 0 ? round($ads / $clicks, 4) : null,
+            'commission_ads_ratio' => $ads > 0 ? round((float) $commissions / $ads, 4) : ($commissions > 0 ? INF : null),
         ];
     }
 
