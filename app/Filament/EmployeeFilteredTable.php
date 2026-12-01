@@ -2,13 +2,17 @@
 
 namespace App\Filament;
 
+use App\Filament\Columns\UserStackColumn;
 use App\Models\StoreAssignment;
 use App\Models\User;
+use App\Support\TableUserDisplay;
 use Filament\Facades\Filament;
+use Filament\Tables\Columns\Column;
 use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
 
 class EmployeeFilteredTable extends Table
@@ -30,19 +34,14 @@ class EmployeeFilteredTable extends Table
     public function columns(array $components): static
     {
         if ($this->viewerIsAdmin()) {
-            $components = array_values(array_filter($components, fn ($component): bool => ! ($component instanceof \Filament\Tables\Columns\Column && $component->getName() === 'assignee.name')));
+            $components = array_values(array_filter($components, fn ($component): bool => ! ($component instanceof Column && $component->getName() === 'assignee.name')));
         }
 
         parent::columns($components);
 
         return $this->pushColumns([
-            \Filament\Tables\Columns\TextColumn::make('record_creator_name')
-                ->label('Người tạo')
-                ->state(function (\Illuminate\Database\Eloquent\Model $record): ?string {
-                    $id = $record->getAttribute('created_by');
-
-                    return $id === null ? null : User::query()->whereKey($id)->value('name');
-                })
+            UserStackColumn::make('record_creator_name', 'Người tạo')
+                ->state(fn (Model $record): array => $this->creatorPayloads($record))
                 ->placeholder('Chưa xác định')
                 ->sortable(query: function (Builder $query, string $direction): Builder {
                     $model = $query->getModel();
@@ -57,18 +56,9 @@ class EmployeeFilteredTable extends Table
 
                     return $query->orderBy($names, $direction);
                 }),
-            \Filament\Tables\Columns\TextColumn::make('workspace_employee_names')
-                ->label('Nhân viên')
+            UserStackColumn::make('workspace_employee_names', 'Nhân viên')
                 ->visible(fn (): bool => $this->viewerIsAdmin())
-                ->state(function (\Illuminate\Database\Eloquent\Model $record): array {
-                    $names = $this->employeeNamesQuery($record);
-                    $names->crossJoin($record->getTable())
-                        ->where($record->qualifyColumn($record->getKeyName()), $record->getKey());
-
-                    return $names->distinct()->orderBy('employee_names.name')->pluck('employee_names.name')->all();
-                })
-                ->listWithLineBreaks()
-                ->placeholder('—')
+                ->state(fn (Model $record): array => $this->employeePayloads($record))
                 ->sortable(query: function (Builder $query, string $direction): Builder {
                     $names = $this->employeeNamesQuery($query->getModel())
                         ->selectRaw('MIN(employee_names.name)');
@@ -79,13 +69,60 @@ class EmployeeFilteredTable extends Table
     }
 
     /**
+     * @return list<array{id: int, name: string, avatar_url: string|null, initials: string}>
+     */
+    private function creatorPayloads(Model $record): array
+    {
+        $id = $record->getAttribute('created_by');
+
+        if ($id === null) {
+            return [];
+        }
+
+        $user = User::query()->whereKey($id)->first();
+        $payload = TableUserDisplay::payload($user);
+
+        return $payload === null ? [] : [$payload];
+    }
+
+    /**
+     * @return list<array{id: int, name: string, avatar_url: string|null, initials: string}>
+     */
+    private function employeePayloads(Model $record): array
+    {
+        $rows = $this->employeeNamesQuery($record)
+            ->crossJoin($record->getTable())
+            ->where($record->qualifyColumn($record->getKeyName()), $record->getKey())
+            ->select('employee_names.id', 'employee_names.name', 'employee_names.avatar_path')
+            ->distinct()
+            ->orderBy('employee_names.name')
+            ->get();
+
+        return $rows->map(fn ($row): array => TableUserDisplay::fromAttributes(
+            (int) $row->id,
+            (string) $row->name,
+            $row->avatar_path,
+        ))->values()->all();
+    }
+
+    /**
      * Correlated employee-name query shared by display and alphabetical sorting.
      */
-    private function employeeNamesQuery(\Illuminate\Database\Eloquent\Model $model): \Illuminate\Database\Query\Builder
+    private function employeeNamesQuery(Model $model): \Illuminate\Database\Query\Builder
     {
         $table = $model->getTable();
         $columns = Schema::connection($model->getConnectionName())->getColumnListing($table);
         $query = $model->getConnection()->table('users as employee_names');
+
+        if ($table === 'store_assignments') {
+            return $query->whereExists(function (\Illuminate\Database\Query\Builder $exists): void {
+                $exists->selectRaw('1')
+                    ->from('store_assignments as employee_siblings')
+                    ->whereColumn('employee_siblings.store_id', 'store_assignments.store_id')
+                    ->where('employee_siblings.is_active', true)
+                    ->whereColumn('employee_siblings.assignee_user_id', 'employee_names.id');
+            });
+        }
 
         if (in_array('assignee_user_id', $columns, true)) {
             return $query->whereColumn('employee_names.id', $table.'.assignee_user_id');
@@ -165,6 +202,16 @@ class EmployeeFilteredTable extends Table
         $model = $query->getModel();
         $table = $model->getTable();
         $columns = Schema::connection($model->getConnectionName())->getColumnListing($table);
+
+        if ($table === 'store_assignments') {
+            return $query->whereIn(
+                $model->qualifyColumn('store_id'),
+                StoreAssignment::query()->withoutGlobalScopes()
+                    ->where('assignee_user_id', $employeeId)
+                    ->where('is_active', true)
+                    ->select('store_id'),
+            );
+        }
 
         if (in_array('assignee_user_id', $columns, true)) {
             return $query->where($model->qualifyColumn('assignee_user_id'), $employeeId);

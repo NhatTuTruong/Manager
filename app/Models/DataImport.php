@@ -17,13 +17,18 @@ class DataImport extends Model
         'google_ads' => 'Google Ads',
     ];
 
-    protected $fillable = ['type', 'filename', 'affected_records', 'changes', 'user_id', 'restored_by', 'restored_at'];
+    protected $fillable = ['type', 'filename', 'affected_records', 'changes', 'errors', 'user_id', 'restored_by', 'restored_at'];
 
     protected $hidden = ['changes'];
 
     protected function casts(): array
     {
-        return ['affected_records' => 'integer', 'changes' => 'encrypted:array', 'restored_at' => 'datetime'];
+        return [
+            'affected_records' => 'integer',
+            'changes' => 'encrypted:array',
+            'errors' => 'array',
+            'restored_at' => 'datetime',
+        ];
     }
 
     public function user(): BelongsTo

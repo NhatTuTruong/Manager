@@ -75,7 +75,24 @@ class StoreResource extends Resource
             'store' => Section::make('Thông tin Store')
                 ->columns(2)
                 ->schema([
-                    TextInput::make('name')->label('Tên Store')->required()->maxLength(255),
+                    TextInput::make('name')
+                        ->label('Tên Store')
+                        ->required()
+                        ->maxLength(255)
+                        ->rules([
+                            fn (TextInput $component): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($component): void {
+                                if (! is_string($value) || trim($value) === '') {
+                                    return;
+                                }
+
+                                $record = $component->getRecord();
+                                $ignoreId = $record instanceof Store ? $record->getKey() : null;
+
+                                if (Store::nameIsTaken($value, $ignoreId)) {
+                                    $fail('Tên Store đã tồn tại.');
+                                }
+                            },
+                        ]),
                     Select::make('status')
                         ->label('Trạng thái')
                         ->options(StoreStatus::class)

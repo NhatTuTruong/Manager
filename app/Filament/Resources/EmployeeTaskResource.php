@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Enums\EmployeeTaskStatus;
 use App\Enums\NavGroup;
+use App\Filament\Columns\UserStackColumn;
 use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Filament\Resources\EmployeeTaskResource\Pages;
 use App\Models\EmployeeTask;
@@ -95,7 +96,7 @@ class EmployeeTaskResource extends Resource
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['assignee', 'stores']))
             ->columns([
-                TextColumn::make('assignee.name')->label('Nhân viên')->searchable()->sortable(),
+                UserStackColumn::assignee(),
                 TextColumn::make('title')->label('Công việc')->searchable()->limit(60),
                 TextColumn::make('stores.name')->label('Store')
                     ->listWithLineBreaks()

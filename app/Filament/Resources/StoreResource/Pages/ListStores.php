@@ -11,7 +11,6 @@ use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
-use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\View;
 use Filament\Support\Icons\Heroicon;
@@ -98,22 +97,8 @@ class ListStores extends ListRecords
             ])
             ->action(function (array $data, StoreCsvService $csv, DataImportService $history): void {
                 $file = $data['file'];
-                $count = $history->run('stores', $history->filename($file), fn (): int => $csv->importUploaded($file));
-
-                if ($count === 0) {
-                    Notification::make()
-                        ->title('Không nhập được Store nào')
-                        ->body('Kiểm tra cột Tên Store trên file mẫu.')
-                        ->warning()
-                        ->send();
-
-                    return;
-                }
-
-                Notification::make()
-                    ->title("Đã nhập {$count} Store")
-                    ->success()
-                    ->send();
+                $result = $history->run('stores', $history->filename($file), fn (): array => $csv->importUploaded($file));
+                DataImportService::notifyResult('Store', $result);
             });
     }
 }

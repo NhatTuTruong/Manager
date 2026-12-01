@@ -12,6 +12,7 @@ use App\Services\AdsReportMailbox;
 use App\Services\CurrencyConverter;
 use App\Services\DataImportService;
 use App\Services\GmailAdsReportMailbox;
+use App\Support\Tenancy;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
@@ -23,6 +24,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -43,16 +45,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        date_default_timezone_set((string) config('app.timezone'));
         Carbon::setLocale(config('app.locale'));
 
         Event::listen('eloquent.creating: *', function (string $event, array $payload): void {
             $record = $payload[0] ?? null;
 
-            if (! $record instanceof Model || ! \Illuminate\Support\Facades\Schema::connection($record->getConnectionName())->hasColumn($record->getTable(), 'created_by')) {
+            if (! $record instanceof Model || ! Schema::connection($record->getConnectionName())->hasColumn($record->getTable(), 'created_by')) {
                 return;
             }
 
-            $record->setAttribute('created_by', \App\Support\Tenancy::id());
+            $record->setAttribute('created_by', Tenancy::id());
         });
 
         Event::listen('eloquent.updating: *', function (string $event, array $payload): void {
@@ -97,6 +100,7 @@ class AppServiceProvider extends ServiceProvider
             $component
                 ->native(false)
                 ->displayFormat('d/m/Y H:i')
+                ->timezone((string) config('app.timezone'))
                 ->placeholder('dd/mm/yyyy');
         });
 

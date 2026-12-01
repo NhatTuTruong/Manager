@@ -17,6 +17,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -25,6 +26,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
@@ -81,6 +83,18 @@ class UserResource extends Resource
             Section::make('Thông tin người dùng')->columns(2)->schema([
                 TextInput::make('name')->label('Họ tên')->required()->maxLength(255),
                 TextInput::make('email')->label('Email')->email()->required()->unique(ignoreRecord: true)->maxLength(255),
+                FileUpload::make('avatar_path')
+                    ->label('Ảnh đại diện')
+                    ->disk('public')
+                    ->directory('avatars')
+                    ->visibility('public')
+                    ->image()
+                    ->avatar()
+                    ->imageEditor()
+                    ->circleCropper()
+                    ->maxSize(2048)
+                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
+                    ->columnSpanFull(),
                 TextInput::make('password')->label('Mật khẩu')->password()->revealable()->minLength(8)->required(fn (string $operation): bool => $operation === 'create')->dehydrated(fn (?string $state): bool => filled($state)),
                 Select::make('role')->label('Vai trò')->options(UserRole::class)->required()->default(UserRole::Viewer),
                 TextInput::make('phone')->label('Số điện thoại')->tel()->maxLength(32),
@@ -123,6 +137,10 @@ class UserResource extends Resource
     {
         return $table
             ->columns([
+                ImageColumn::make('avatar_path')
+                    ->label('Ảnh')
+                    ->disk('public')
+                    ->circular(),
                 TextColumn::make('name')->label('Họ tên')->searchable()->sortable(),
                 TextColumn::make('phone')->label('Số điện thoại')->searchable()->placeholder('—')->toggleable(),
                 TextColumn::make('email')->label('Email')->searchable(),

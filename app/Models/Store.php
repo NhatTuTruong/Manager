@@ -73,8 +73,32 @@ class Store extends Model
         ];
     }
 
+    public static function nameIsTaken(string $name, int|string|null $ignoreId = null): bool
+    {
+        $name = mb_strtolower(trim($name));
+
+        if ($name === '') {
+            return false;
+        }
+
+        return static::withoutGlobalScopes()
+            ->whereRaw('lower(name) = ?', [$name])
+            ->when($ignoreId !== null, fn (Builder $query): Builder => $query->whereKeyNot($ignoreId))
+            ->exists();
+    }
+
     protected static function booted(): void
     {
+        static::saving(function (Store $store): void {
+            if ($store->name === null || ! static::nameIsTaken((string) $store->name, $store->exists ? $store->getKey() : null)) {
+                return;
+            }
+
+            throw ValidationException::withMessages([
+                'name' => 'Tên Store đã tồn tại.',
+            ]);
+        });
+
         static::deleting(function (Store $store): void {
             $hasClosedCosts = $store->adCosts()
                 ->whereIn('period_month', app(AdCostArchiveService::class)->closedMonthsQuery($store->user_id))

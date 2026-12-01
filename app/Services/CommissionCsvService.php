@@ -40,7 +40,7 @@ class CommissionCsvService
     }
 
     /**
-     * @return array{imported: int, skipped: int}
+     * @return array{imported: int, skipped: int, errors: list<array{line: int, message: string}>}
      */
     public function importUploaded(mixed $file): array
     {
@@ -48,7 +48,7 @@ class CommissionCsvService
     }
 
     /**
-     * @return array{imported: int, skipped: int}
+     * @return array{imported: int, skipped: int, errors: list<array{line: int, message: string}>}
      */
     public function importFromPath(string $path): array
     {
@@ -62,18 +62,37 @@ class CommissionCsvService
 
         $imported = 0;
         $skipped = 0;
+        $errors = [];
 
-        foreach ($rows as $row) {
+        foreach ($rows as $index => $row) {
+            $line = $index + 2;
+
             if ($this->rowIsEmpty($row)) {
                 continue;
             }
 
             $storeName = $this->cell($row, $map, 'store');
             $amount = $this->parseNumber($this->cell($row, $map, 'amount'));
-            $date = app(TabularImport::class)->parseDate($this->cell($row, $map, 'occurred_on')) ?? now()->startOfDay();
+            $occurredRaw = $this->cell($row, $map, 'occurred_on');
+            $date = $occurredRaw === '' ? now()->startOfDay() : app(TabularImport::class)->parseDate($occurredRaw);
 
-            if ($storeName === '' || $amount <= 0) {
+            if ($storeName === '') {
                 $skipped++;
+                $errors[] = ['line' => $line, 'message' => 'Thiếu tên Store.'];
+
+                continue;
+            }
+
+            if ($amount <= 0) {
+                $skipped++;
+                $errors[] = ['line' => $line, 'message' => 'Số tiền không hợp lệ.'];
+
+                continue;
+            }
+
+            if ($occurredRaw !== '' && $date === null) {
+                $skipped++;
+                $errors[] = ['line' => $line, 'message' => 'Ngày phát sinh không hợp lệ.'];
 
                 continue;
             }
@@ -82,6 +101,7 @@ class CommissionCsvService
 
             if (! $store) {
                 $skipped++;
+                $errors[] = ['line' => $line, 'message' => "Không tìm thấy Store \"{$storeName}\"."];
 
                 continue;
             }
@@ -113,7 +133,7 @@ class CommissionCsvService
             $imported++;
         }
 
-        return ['imported' => $imported, 'skipped' => $skipped];
+        return ['imported' => $imported, 'skipped' => $skipped, 'errors' => $errors];
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Enums\NavGroup;
 use App\Enums\WorkShift;
+use App\Filament\Columns\UserStackColumn;
 use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Filament\Resources\WorkScheduleResource\Pages;
 use App\Models\User;
@@ -79,7 +80,7 @@ class WorkScheduleResource extends Resource
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('assignee'))
             ->columns([
-                TextColumn::make('assignee.name')->label('Nhân viên')->searchable()->sortable(),
+                UserStackColumn::assignee(),
                 TextColumn::make('work_date')->label('Ngày')->date('d/m/Y l')->sortable(),
                 TextColumn::make('shift')->label('Ca làm')->badge(),
                 TextColumn::make('start_time')->label('Khung giờ')

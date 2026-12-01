@@ -11,6 +11,7 @@ use App\Models\Store;
 use App\Models\StoreAssignment;
 use App\Models\User;
 use App\Models\WorkSchedule;
+use App\Services\StoreCsvService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -148,5 +149,45 @@ class SharedWorkspaceTest extends TestCase
 
         $this->assertSame($this->manager->id, $managerSettings->user_id);
         $this->assertEquals(AppSetting::DEFAULT_USD_VND_RATE, (float) $managerSettings->usd_vnd_rate);
+    }
+
+    public function test_manager_store_csv_import_creates_assignment_so_they_can_see_the_store(): void
+    {
+        $this->actingAs($this->manager);
+
+        $path = tempnam(sys_get_temp_dir(), 'store');
+        file_put_contents($path, "Tên Store,Website\nStore Nhap Csv,https://import.example\n");
+
+        $count = app(StoreCsvService::class)->importFromPath($path);
+        unlink($path);
+
+        $this->assertSame(1, $count['imported']);
+
+        $store = Store::query()->where('name', 'Store Nhap Csv')->first();
+        $this->assertNotNull($store);
+        $this->assertTrue(
+            StoreAssignment::query()
+                ->where('store_id', $store->id)
+                ->where('assignee_user_id', $this->manager->id)
+                ->where('is_active', true)
+                ->exists(),
+        );
+    }
+
+    public function test_admin_store_csv_import_does_not_create_admin_assignment(): void
+    {
+        $this->actingAs($this->admin);
+
+        $path = tempnam(sys_get_temp_dir(), 'store');
+        file_put_contents($path, "Tên Store,Website\nStore Admin Csv,https://admin-import.example\n");
+
+        app(StoreCsvService::class)->importFromPath($path);
+        unlink($path);
+
+        $store = Store::query()->where('name', 'Store Admin Csv')->first();
+        $this->assertNotNull($store);
+        $this->assertFalse(
+            StoreAssignment::query()->where('store_id', $store->id)->exists(),
+        );
     }
 }

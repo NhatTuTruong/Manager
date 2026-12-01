@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Enums\NavGroup;
+use App\Filament\Auth\EditProfile;
 use App\Filament\Auth\Login;
 use App\Filament\Pages\Dashboard;
 use App\Support\Brand;
@@ -34,6 +35,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('')
             ->login(Login::class)
+            ->profile(EditProfile::class)
             ->brandName('AFF Manager')
             ->brandLogo(fn (): Htmlable => Brand::logo())
             ->brandLogoHeight('2.25rem')

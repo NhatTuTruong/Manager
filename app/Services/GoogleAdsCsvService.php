@@ -24,7 +24,7 @@ class GoogleAdsCsvService
     public function __construct(private AdCostArchiveService $archive) {}
 
     /**
-     * @return array{accounts: int, campaigns: int, costs: int, skipped_unmapped: int, skipped_invalid: int, skipped_other_account: int}
+     * @return array{accounts: int, campaigns: int, costs: int, skipped_unmapped: int, skipped_invalid: int, skipped_other_account: int, errors: list<array{line: int, message: string}>}
      */
     public function importUploaded(mixed $file, ?int $accountId = null, bool $autoMatchStore = true, string $defaultCurrency = 'USD'): array
     {
@@ -33,7 +33,7 @@ class GoogleAdsCsvService
 
     /**
      * @param  list<int>|null  $allowedAccountIds
-     * @return array{accounts: int, campaigns: int, costs: int, skipped_unmapped: int, skipped_invalid: int, skipped_other_account: int}
+     * @return array{accounts: int, campaigns: int, costs: int, skipped_unmapped: int, skipped_invalid: int, skipped_other_account: int, errors: list<array{line: int, message: string}>}
      */
     public function importFromPath(
         string $path,
@@ -55,6 +55,7 @@ class GoogleAdsCsvService
             'skipped_unmapped' => 0,
             'skipped_invalid' => 0,
             'skipped_other_account' => 0,
+            'errors' => [],
         ];
         $stores = $autoMatchStore
             ? Store::query()->orderByDesc('name')->get(['id', 'name'])
@@ -64,7 +65,9 @@ class GoogleAdsCsvService
             : null;
         $touchedAccounts = [];
 
-        foreach ($this->readRows($path) as $row) {
+        foreach ($this->readRows($path) as $index => $row) {
+            $line = is_int($index) ? $index + 1 : $index;
+
             if ($this->rowIsEmpty($row)) {
                 continue;
             }
@@ -88,6 +91,7 @@ class GoogleAdsCsvService
 
             if (blank($record['campaign']) || ($record['campaign'] ?? '') === '--') {
                 $stats['skipped_invalid']++;
+                $stats['errors'][] = ['line' => $line, 'message' => 'Thiếu tên chiến dịch.'];
 
                 continue;
             }
@@ -96,6 +100,7 @@ class GoogleAdsCsvService
 
             if (! $account) {
                 $stats['skipped_other_account']++;
+                $stats['errors'][] = ['line' => $line, 'message' => 'Không khớp tài khoản Google Ads.'];
 
                 continue;
             }
@@ -108,12 +113,14 @@ class GoogleAdsCsvService
 
             if (! $date) {
                 $stats['skipped_invalid']++;
+                $stats['errors'][] = ['line' => $line, 'message' => 'Ngày báo cáo không hợp lệ.'];
 
                 continue;
             }
 
             if (! $campaign->store_id) {
                 $stats['skipped_unmapped']++;
+                $stats['errors'][] = ['line' => $line, 'message' => "Chưa gắn Store cho chiến dịch \"{$campaign->name}\"."];
 
                 continue;
             }

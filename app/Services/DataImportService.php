@@ -6,6 +6,7 @@ use App\Models\DataImport;
 use App\Support\Tenancy;
 use Closure;
 use DomainException;
+use Filament\Notifications\Notification;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -51,12 +52,14 @@ class DataImportService
             return DB::transaction(function () use ($type, $filename, $importer): mixed {
                 $result = $importer();
                 $records = array_unique(array_map(fn (array $change): string => $change['table'].':'.$change['id'], $this->changes));
+                $errors = self::errorsFromResult($result);
 
                 DataImport::query()->create([
                     'type' => $type,
                     'filename' => mb_substr(basename(str_replace('\\', '/', $filename)), 0, 255),
                     'affected_records' => count($records),
                     'changes' => $this->changes,
+                    'errors' => $errors,
                     'user_id' => Tenancy::id(),
                 ]);
 
@@ -66,6 +69,72 @@ class DataImportService
             $this->changes = null;
             $this->before = [];
         }
+    }
+
+    /**
+     * @return list<array{line: int|null, message: string}>
+     */
+    public static function errorsFromResult(mixed $result): array
+    {
+        if (! is_array($result) || ! isset($result['errors']) || ! is_array($result['errors'])) {
+            return [];
+        }
+
+        $errors = [];
+
+        foreach ($result['errors'] as $error) {
+            if (is_string($error) && trim($error) !== '') {
+                $errors[] = ['line' => null, 'message' => trim($error)];
+
+                continue;
+            }
+
+            if (! is_array($error)) {
+                continue;
+            }
+
+            $message = trim((string) ($error['message'] ?? ''));
+
+            if ($message === '') {
+                continue;
+            }
+
+            $line = $error['line'] ?? null;
+            $errors[] = [
+                'line' => is_numeric($line) ? (int) $line : null,
+                'message' => $message,
+            ];
+        }
+
+        return $errors;
+    }
+
+    public static function notifyResult(string $noun, mixed $result): void
+    {
+        $imported = is_int($result)
+            ? $result
+            : (int) ($result['imported'] ?? 0);
+        $errors = self::errorsFromResult($result);
+        $errorCount = count($errors);
+        $errorBody = $errorCount > 0
+            ? "{$errorCount} dòng lỗi. Xem danh sách tại tab Nhập dữ liệu."
+            : null;
+
+        if ($imported === 0) {
+            Notification::make()
+                ->title("Không nhập được {$noun} nào")
+                ->body($errorBody ?? 'Kiểm tra định dạng cột trên file mẫu.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->title("Đã nhập {$imported} {$noun}")
+            ->body($errorBody)
+            ->success()
+            ->send();
     }
 
     public function beforeSave(Model $model): void

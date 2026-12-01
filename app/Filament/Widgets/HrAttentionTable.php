@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Columns\UserStackColumn;
 use App\Filament\Resources\EmployeeTaskResource;
 use App\Filament\Resources\WorkScheduleResource;
 use App\Models\EmployeeTask;
@@ -35,8 +36,7 @@ class HrAttentionTable extends TableWidget
                 EmployeeTask::query()->dueSoon()->with(['assignee', 'stores'])->oldest('due_at'),
             )
             ->columns([
-                TextColumn::make('assignee.name')->label('Nhân viên')->placeholder('—')
-                    ->visible(fn (): bool => $isAdmin),
+                UserStackColumn::assignee()->visible(fn (): bool => $isAdmin),
                 TextColumn::make('title')->label('Công việc')->searchable()->limit(60),
                 TextColumn::make('stores.name')->label('Store')
                     ->listWithLineBreaks()

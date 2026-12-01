@@ -6,6 +6,7 @@ use App\Enums\PaymentMethod;
 use App\Enums\StoreStatus;
 use App\Models\AffiliateNetwork;
 use App\Models\Store;
+use App\Models\StoreAssignment;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class StoreCsvService
@@ -75,7 +76,10 @@ class StoreCsvService
         }, 'mau-store.csv');
     }
 
-    public function importFromPath(string $absolutePath): int
+    /**
+     * @return array{imported: int, errors: list<array{line: int, message: string}>}
+     */
+    public function importFromPath(string $absolutePath): array
     {
         $rows = app(TabularImport::class)->read($absolutePath);
         $header = array_shift($rows) ?: [];
@@ -85,9 +89,13 @@ class StoreCsvService
             throw new \RuntimeException('File Store cần cột Tên Store. Tải file mẫu để xem định dạng.');
         }
 
-        $count = 0;
+        $imported = 0;
+        $errors = [];
+        $seenNames = [];
 
-        foreach ($rows as $row) {
+        foreach ($rows as $index => $row) {
+            $line = $index + 2;
+
             if ($this->rowIsEmpty($row)) {
                 continue;
             }
@@ -95,6 +103,63 @@ class StoreCsvService
             $name = $this->cell($row, $map, 'name');
 
             if ($name === '') {
+                $errors[] = ['line' => $line, 'message' => 'Thiếu Tên Store.'];
+
+                continue;
+            }
+
+            $folded = mb_strtolower($name);
+
+            if (isset($seenNames[$folded]) || Store::nameIsTaken($name)) {
+                $errors[] = ['line' => $line, 'message' => "Tên Store \"{$name}\" đã tồn tại."];
+
+                continue;
+            }
+
+            $website = $this->nullable($this->cell($row, $map, 'website'));
+            $couponWebsite = $this->nullable($this->cell($row, $map, 'coupon_website'));
+            $couponUrl = $this->nullable($this->cell($row, $map, 'coupon_url'));
+            $affiliateLink = $this->nullable($this->cell($row, $map, 'affiliate_link'));
+            $loginUrl = $this->nullable($this->cell($row, $map, 'login_url'));
+            $loginEmail = $this->nullable($this->cell($row, $map, 'login_email'));
+            $registrationEmail = $this->nullable($this->cell($row, $map, 'registration_email'));
+            $paymentEmail = $this->nullable($this->cell($row, $map, 'payment_email'));
+
+            $urlError = $this->firstInvalidUrl([
+                'Website chính thức' => $website,
+                'Website coupon' => $couponWebsite,
+                'URL coupon' => $couponUrl,
+                'Affiliate Link' => $affiliateLink,
+                'Link đăng nhập' => $loginUrl,
+            ]);
+
+            if ($urlError !== null) {
+                $errors[] = ['line' => $line, 'message' => $urlError];
+
+                continue;
+            }
+
+            $emailError = $this->firstInvalidEmail([
+                'Email đăng nhập' => $loginEmail,
+                'Email đối tác' => $registrationEmail,
+                'Email thanh toán' => $paymentEmail,
+            ]);
+
+            if ($emailError !== null) {
+                $errors[] = ['line' => $line, 'message' => $emailError];
+
+                continue;
+            }
+
+            $dateError = $this->firstInvalidDate($row, $map, [
+                'registered_at' => 'Ngày đăng ký',
+                'ads_started_at' => 'Ngày chạy Ads',
+                'next_payment_date' => 'Ngày thanh toán dự kiến',
+            ]);
+
+            if ($dateError !== null) {
+                $errors[] = ['line' => $line, 'message' => $dateError];
+
                 continue;
             }
 
@@ -110,33 +175,29 @@ class StoreCsvService
 
             $rate = $this->cell($row, $map, 'commission_rate');
             $term = $this->cell($row, $map, 'payment_term_days');
-            $nextPayment = app(TabularImport::class)->parseDate($this->cell($row, $map, 'next_payment_date'));
-            $registeredAt = app(TabularImport::class)->parseDate($this->cell($row, $map, 'registered_at'));
-            $adsStartedAt = app(TabularImport::class)->parseDate($this->cell($row, $map, 'ads_started_at'));
             $password = $this->cell($row, $map, 'login_password');
             $method = $this->parsePaymentMethod($this->cell($row, $map, 'payment_method'));
+            $tabular = app(TabularImport::class);
 
             $attributes = [
-                'website' => $this->nullable($this->cell($row, $map, 'website')),
-                'coupon_website' => $this->nullable($this->cell($row, $map, 'coupon_website')),
-                'coupon_url' => $this->nullable($this->cell($row, $map, 'coupon_url')),
-                'affiliate_link' => $this->nullable($this->cell($row, $map, 'affiliate_link')),
-                'login_url' => $this->nullable($this->cell($row, $map, 'login_url')),
+                'website' => $website,
+                'coupon_website' => $couponWebsite,
+                'coupon_url' => $couponUrl,
+                'affiliate_link' => $affiliateLink,
+                'login_url' => $loginUrl,
                 'affiliate_network_id' => $networkId,
-                'registration_email' => $this->nullable($this->cell($row, $map, 'registration_email')),
-                'registered_at' => $registeredAt?->toDateString(),
-                'ads_started_at' => $adsStartedAt?->toDateString(),
-                'login_email' => $this->nullable($this->cell($row, $map, 'login_email')),
+                'registration_email' => $registrationEmail,
+                'registered_at' => $tabular->parseDate($this->cell($row, $map, 'registered_at'))?->toDateString(),
+                'ads_started_at' => $tabular->parseDate($this->cell($row, $map, 'ads_started_at'))?->toDateString(),
+                'login_email' => $loginEmail,
                 'login_username' => $this->nullable($this->cell($row, $map, 'login_username')),
                 'commission_rate' => $rate !== '' ? $rate : null,
                 'payment_term_days' => $term !== '' ? $term : null,
                 'currency' => strtoupper($this->cell($row, $map, 'currency') ?: 'USD'),
                 'payment_method' => $method,
-                'payment_email' => $method?->usesPayoutEmail()
-                    ? $this->nullable($this->cell($row, $map, 'payment_email'))
-                    : null,
+                'payment_email' => $method?->usesPayoutEmail() ? $paymentEmail : null,
                 'status' => $this->parseStatus($this->cell($row, $map, 'status')),
-                'next_payment_date' => $nextPayment?->toDateString(),
+                'next_payment_date' => $tabular->parseDate($this->cell($row, $map, 'next_payment_date'))?->toDateString(),
                 'notes' => $this->nullable($this->cell($row, $map, 'notes')),
             ];
 
@@ -144,18 +205,25 @@ class StoreCsvService
                 $attributes['login_password'] = $password;
             }
 
-            Store::query()->updateOrCreate(
-                ['name' => $name],
-                $attributes,
-            );
+            $store = Store::query()->create([
+                'name' => $name,
+                ...$attributes,
+            ]);
 
-            $count++;
+            $seenNames[$folded] = true;
+
+            StoreAssignment::assignToCurrentUser($store);
+
+            $imported++;
         }
 
-        return $count;
+        return ['imported' => $imported, 'errors' => $errors];
     }
 
-    public function importUploaded(mixed $file): int
+    /**
+     * @return array{imported: int, errors: list<array{line: int, message: string}>}
+     */
+    public function importUploaded(mixed $file): array
     {
         return $this->importFromPath(app(TabularImport::class)->resolvePath($file));
     }
@@ -230,6 +298,66 @@ class StoreCsvService
         }
 
         return $map;
+    }
+
+    /**
+     * @param  array<string, string|null>  $values
+     */
+    private function firstInvalidUrl(array $values): ?string
+    {
+        foreach ($values as $label => $value) {
+            if ($value === null || $value === '') {
+                continue;
+            }
+
+            if (filter_var($value, FILTER_VALIDATE_URL) === false) {
+                return "{$label} không hợp lệ.";
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, string|null>  $values
+     */
+    private function firstInvalidEmail(array $values): ?string
+    {
+        foreach ($values as $label => $value) {
+            if ($value === null || $value === '') {
+                continue;
+            }
+
+            if (filter_var($value, FILTER_VALIDATE_EMAIL) === false) {
+                return "{$label} không hợp lệ.";
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  list<string|null>  $row
+     * @param  array<string, int>  $map
+     * @param  array<string, string>  $fields
+     */
+    private function firstInvalidDate(array $row, array $map, array $fields): ?string
+    {
+        $tabular = app(TabularImport::class);
+
+        foreach ($fields as $key => $label) {
+            $raw = $this->cell($row, $map, $key);
+
+            if ($raw === '') {
+                continue;
+            }
+
+            if ($tabular->parseDate($raw) === null) {
+                return "{$label} không hợp lệ.";
+            }
+        }
+
+        return null;
     }
 
     private function parseStatus(string $value): StoreStatus

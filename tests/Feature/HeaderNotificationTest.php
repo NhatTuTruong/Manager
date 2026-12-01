@@ -6,12 +6,15 @@ use App\Enums\CommissionStatus;
 use App\Enums\EmailLogStatus;
 use App\Enums\EmployeeTaskStatus;
 use App\Enums\EvaluationStatus;
+use App\Enums\UserRole;
 use App\Models\AdCost;
 use App\Models\Commission;
 use App\Models\EmailLog;
 use App\Models\EmployeeTask;
 use App\Models\GoogleAdsAccount;
+use App\Models\NotificationRead;
 use App\Models\Store;
+use App\Models\StoreAssignment;
 use App\Models\User;
 use App\Services\HeaderNotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -38,6 +41,7 @@ class HeaderNotificationTest extends TestCase
         $snapshot = app(HeaderNotificationService::class)->snapshot();
 
         $this->assertSame(0, $snapshot['total']);
+        $this->assertSame(0, $snapshot['unread']);
         $this->assertSame([], $snapshot['groups']);
     }
 
@@ -54,7 +58,7 @@ class HeaderNotificationTest extends TestCase
         AdCost::query()->create([
             'store_id' => $store->getKey(),
             'period_date' => today()->toDateString(),
-            'cost' => 12,
+            'cost' => 1000,
             'currency' => 'USD',
         ]);
 
@@ -69,7 +73,11 @@ class HeaderNotificationTest extends TestCase
         ]);
 
         // Store không phát sinh đơn + link lỗi.
-        $store->update(['last_order_at' => null, 'account_locked' => true]);
+        $store->forceFill([
+            'last_order_at' => null,
+            'account_locked' => true,
+            'created_at' => now()->subDays(45),
+        ])->save();
 
         // Việc quá hạn + việc tới hạn trong 3 ngày.
         EmployeeTask::query()->create([
@@ -222,7 +230,7 @@ class HeaderNotificationTest extends TestCase
 
     public function test_overdue_and_due_soon_task_groups(): void
     {
-        $employee = User::factory()->create(['role' => \App\Enums\UserRole::Manager->value, 'permissions' => ['hr']]);
+        $employee = User::factory()->create(['role' => UserRole::Manager->value, 'permissions' => ['hr']]);
         $this->actingAs($this->admin());
 
         EmployeeTask::query()->create([
@@ -247,6 +255,88 @@ class HeaderNotificationTest extends TestCase
         $this->assertNotNull($groups->firstWhere('key', 'task_overdue'));
     }
 
+    public function test_employee_only_sees_notifications_for_assigned_stores(): void
+    {
+        $manager = User::factory()->create([
+            'role' => UserRole::Manager,
+            'permissions' => ['stores', 'hr'],
+        ]);
+
+        $this->actingAs($this->admin());
+
+        $assigned = Store::query()->create([
+            'name' => 'Store Giao Nhan Vien',
+            'next_payment_date' => now()->subDays(3)->toDateString(),
+            'evaluation_status' => EvaluationStatus::S,
+            'account_locked' => true,
+        ]);
+        $hidden = Store::query()->create([
+            'name' => 'Store Khong Giao',
+            'next_payment_date' => now()->subDays(4)->toDateString(),
+            'evaluation_status' => EvaluationStatus::S,
+            'account_locked' => true,
+        ]);
+
+        StoreAssignment::query()->create([
+            'assignee_user_id' => $manager->id,
+            'store_id' => $assigned->id,
+            'is_active' => true,
+        ]);
+
+        AdCost::query()->create([
+            'store_id' => $assigned->id,
+            'period_date' => today()->toDateString(),
+            'cost' => 1000,
+            'currency' => 'USD',
+        ]);
+        AdCost::query()->create([
+            'store_id' => $hidden->id,
+            'period_date' => today()->toDateString(),
+            'cost' => 1000,
+            'currency' => 'USD',
+        ]);
+
+        EmailLog::query()->create([
+            'store_id' => $hidden->id,
+            'to_email' => 'hidden@example.com',
+            'subject' => 'Email store không giao',
+            'body' => 'Ẩn',
+            'status' => EmailLogStatus::Failed,
+            'error_message' => 'Hidden fail',
+        ]);
+        EmailLog::query()->create([
+            'store_id' => $assigned->id,
+            'to_email' => 'assigned@example.com',
+            'subject' => 'Email store được giao',
+            'body' => 'Hiện',
+            'status' => EmailLogStatus::Failed,
+            'error_message' => 'Assigned fail',
+        ]);
+
+        $this->actingAs($manager);
+        $groups = collect(app(HeaderNotificationService::class)->build()['groups']);
+        $labels = $groups->pluck('items')->flatten(1)->pluck('label')->unique()->values()->all();
+
+        $this->assertContains('Store Giao Nhan Vien', $labels);
+        $this->assertNotContains('Store Khong Giao', $labels);
+
+        $emailFailed = $groups->firstWhere('key', 'email_failed');
+        $this->assertNotNull($emailFailed);
+        $this->assertSame(1, $emailFailed['count']);
+        $this->assertSame('Store Giao Nhan Vien', $emailFailed['items'][0]['label']);
+
+        $adsOverBudget = $groups->firstWhere('key', 'ads_over_budget');
+        $this->assertNotNull($adsOverBudget);
+        $this->assertSame(1, $adsOverBudget['count']);
+        $this->assertSame(['Store Giao Nhan Vien'], collect($adsOverBudget['items'])->pluck('label')->all());
+
+        $this->actingAs($this->admin());
+        $adminLabels = collect(app(HeaderNotificationService::class)->build()['groups'])
+            ->pluck('items')->flatten(1)->pluck('label')->unique()->all();
+        $this->assertContains('Store Giao Nhan Vien', $adminLabels);
+        $this->assertContains('Store Khong Giao', $adminLabels);
+    }
+
     public function test_snapshot_is_cached_per_user_and_popup_renders(): void
     {
         $this->actingAs($this->admin());
@@ -256,6 +346,7 @@ class HeaderNotificationTest extends TestCase
 
         $this->assertSame($first, $second);
         $this->assertSame(collect($first['groups'])->sum('count'), $first['total']);
+        $this->assertSame(collect($first['groups'])->sum('unread'), $first['unread']);
 
         $this->get('/')->assertOk()->assertSee('aff-notif__button', false);
     }
@@ -293,5 +384,95 @@ class HeaderNotificationTest extends TestCase
         );
 
         $this->get('/')->assertOk()->assertSee('aff-notif__item-time', false);
+        $this->get('/')->assertOk()->assertSee('Đánh dấu đã đọc', false);
+    }
+
+    public function test_marking_a_notification_as_read_is_per_user(): void
+    {
+        $this->actingAs($this->admin());
+
+        Store::query()->firstOrFail()->update(['account_locked' => true]);
+
+        $snapshot = app(HeaderNotificationService::class)->snapshot();
+        $item = collect($snapshot['groups'])->firstWhere('key', 'affiliate_link_issue')['items'][0];
+        $this->assertFalse($item['read']);
+        $this->assertGreaterThan(0, $snapshot['unread']);
+
+        $this->from('/')
+            ->post(route('notifications.read'), ['fingerprint' => $item['id']])
+            ->assertRedirect('/');
+
+        $after = app(HeaderNotificationService::class)->snapshot();
+        $readItem = collect($after['groups'])->firstWhere('key', 'affiliate_link_issue')['items'][0];
+        $this->assertTrue($readItem['read']);
+        $this->assertSame($snapshot['unread'] - 1, $after['unread']);
+        $this->assertSame(1, NotificationRead::withoutGlobalScopes()->count());
+
+        $other = User::factory()->create(['role' => UserRole::Admin]);
+        $this->actingAs($other);
+        $otherItem = collect(app(HeaderNotificationService::class)->snapshot()['groups'])
+            ->firstWhere('key', 'affiliate_link_issue')['items'][0];
+        $this->assertFalse($otherItem['read']);
+    }
+
+    public function test_mark_all_notifications_as_read(): void
+    {
+        $this->actingAs($this->admin());
+
+        Store::query()->firstOrFail()->update(['account_locked' => true]);
+
+        $this->from('/')
+            ->post(route('notifications.read-all'))
+            ->assertRedirect('/');
+
+        $snapshot = app(HeaderNotificationService::class)->snapshot();
+        $this->assertSame(0, $snapshot['unread']);
+        $this->assertGreaterThan(0, $snapshot['total']);
+
+        foreach ($snapshot['groups'] as $group) {
+            $this->assertSame(0, $group['unread']);
+
+            foreach ($group['items'] as $item) {
+                $this->assertTrue($item['read']);
+            }
+        }
+
+        $this->get('/')->assertOk()
+            ->assertSee('Đã đọc', false)
+            ->assertDontSee('Đánh dấu tất cả đã đọc', false);
+    }
+
+    public function test_employee_cannot_mark_a_hidden_store_notification_as_read(): void
+    {
+        $manager = User::factory()->create([
+            'role' => UserRole::Manager,
+            'permissions' => ['stores'],
+        ]);
+
+        $this->actingAs($this->admin());
+        $assigned = Store::query()->create(['name' => 'Store Duoc Giao Read']);
+        $hidden = Store::query()->create([
+            'name' => 'Store An Read',
+            'account_locked' => true,
+        ]);
+        StoreAssignment::query()->create([
+            'assignee_user_id' => $manager->id,
+            'store_id' => $assigned->id,
+            'is_active' => true,
+        ]);
+
+        $hiddenFingerprint = HeaderNotificationService::fingerprint(
+            'affiliate_link_issue',
+            'store',
+            (string) $hidden->getKey(),
+            'locked',
+        );
+
+        $this->actingAs($manager)
+            ->from('/')
+            ->post(route('notifications.read'), ['fingerprint' => $hiddenFingerprint])
+            ->assertRedirect('/');
+
+        $this->assertSame(0, NotificationRead::withoutGlobalScopes()->count());
     }
 }

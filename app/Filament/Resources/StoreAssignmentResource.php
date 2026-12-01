@@ -22,10 +22,10 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
@@ -83,20 +83,41 @@ class StoreAssignmentResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(function (Builder $query): Builder {
+                $assignments = $query->getModel()->getTable();
+
+                return $query->where($assignments.'.is_active', true)
+                    ->whereIn($query->getModel()->getQualifiedKeyName(), StoreAssignment::query()
+                        ->selectRaw('MIN(id)')
+                        ->where('is_active', true)
+                        ->groupBy('store_id'));
+            })
             ->columns([
-                TextColumn::make('assignee.name')->label('Nhân viên')->searchable()->sortable(),
                 TextColumn::make('store.name')->label('Store')->searchable()->sortable(),
-                IconColumn::make('is_active')->boolean()->label('Đang phụ trách'),
-                TextColumn::make('assigned_at')->label('Ngày giao')->date('d/m/Y')->sortable()->placeholder('—'),
-                TextColumn::make('handed_over_at')->label('Ngày bàn giao')->date('d/m/Y')->placeholder('—')->toggleable(),
+                TextColumn::make('is_active')
+                    ->label('Trạng thái')
+                    ->badge()
+                    ->formatStateUsing(fn (mixed $state): string => $state ? 'Đang phụ trách' : 'Đã bàn giao')
+                    ->color(fn (mixed $state): string => $state ? 'success' : 'gray'),
+                TextColumn::make('assigned_at')
+                    ->label('Ngày giao')
+                    ->date('d/m/Y')
+                    ->sortable()
+                    ->placeholder('—'),
             ])
             ->filters([
-                SelectFilter::make('assignee_user_id')->label('Nhân viên')->relationship('assignee', 'name')->searchable()->preload(),
                 SelectFilter::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload(),
             ])
             ->recordActions([
                 EditAction::make()->visible(fn (): bool => static::manager()),
-                DeleteAction::make()->visible(fn (): bool => static::manager()),
+                DeleteAction::make()
+                    ->visible(fn (): bool => static::manager())
+                    ->action(function (StoreAssignment $record): void {
+                        StoreAssignment::query()
+                            ->where('store_id', $record->store_id)
+                            ->where('is_active', true)
+                            ->update(['is_active' => false, 'handed_over_at' => now()->toDateString()]);
+                    }),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
@@ -113,22 +134,36 @@ class StoreAssignmentResource extends Resource
                         ])
                         ->action(function (Collection $records, array $data): void {
                             foreach ($records as $record) {
-                                $record->update(['is_active' => false, 'handed_over_at' => now()->toDateString()]);
+                                StoreAssignment::query()
+                                    ->where('store_id', $record->store_id)
+                                    ->where('is_active', true)
+                                    ->update(['is_active' => false, 'handed_over_at' => now()->toDateString()]);
+
                                 StoreAssignment::query()->updateOrCreate(
                                     [
-                                        'user_id' => $record->user_id,
                                         'store_id' => $record->store_id,
                                         'assignee_user_id' => $data['assignee_user_id'],
                                     ],
-                                    ['assigned_at' => now()->toDateString(), 'is_active' => true],
+                                    [
+                                        'assigned_at' => now()->toDateString(),
+                                        'is_active' => true,
+                                        'handed_over_at' => null,
+                                    ],
                                 );
                             }
                         })
                         ->deselectRecordsAfterCompletion(),
-                    DeleteBulkAction::make()->visible(fn (): bool => static::manager()),
+                    DeleteBulkAction::make()
+                        ->visible(fn (): bool => static::manager())
+                        ->action(function (Collection $records): void {
+                            StoreAssignment::query()
+                                ->whereIn('store_id', $records->pluck('store_id'))
+                                ->where('is_active', true)
+                                ->update(['is_active' => false, 'handed_over_at' => now()->toDateString()]);
+                        }),
                 ]),
             ])
-            ->defaultSort('assigned_at', 'desc');
+            ->defaultSort('store_id');
     }
 
     public static function getPages(): array

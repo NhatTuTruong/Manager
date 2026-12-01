@@ -47,6 +47,7 @@ class AppSetting extends Model
         'usd_vnd_rate',
         'reminder_days',
         'auto_reminders_enabled',
+        'show_table_avatars',
         'google_ads_developer_token',
         'google_ads_client_id',
         'google_ads_client_secret',
@@ -67,6 +68,7 @@ class AppSetting extends Model
             'usd_vnd_rate' => 'decimal:2',
             'reminder_days' => 'array',
             'auto_reminders_enabled' => 'boolean',
+            'show_table_avatars' => 'boolean',
             'google_ads_developer_token' => 'encrypted',
             'google_ads_client_secret' => 'encrypted',
             'google_ads_refresh_token' => 'encrypted',
@@ -119,6 +121,7 @@ class AppSetting extends Model
             'usd_vnd_rate' => self::DEFAULT_USD_VND_RATE,
             'reminder_days' => [15, 30],
             'auto_reminders_enabled' => false,
+            'show_table_avatars' => true,
         ];
     }
 }

@@ -19,6 +19,8 @@ class GoogleAdsCsvImportTest extends TestCase
         parent::setUp();
 
         $this->seed();
+        Store::query()->firstOrCreate(['name' => 'NIIMBOT']);
+        Store::query()->firstOrCreate(['name' => 'AwinHome']);
     }
 
     public function test_import_upserts_campaigns_and_costs_and_auto_maps_store(): void

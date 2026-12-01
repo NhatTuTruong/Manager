@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Enums\NavGroup;
+use App\Filament\Columns\UserStackColumn;
 use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Filament\Resources\EmployeeReportResource\Pages;
 use App\Models\EmployeeReport;
@@ -81,7 +82,7 @@ class EmployeeReportResource extends Resource
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('assignee'))
             ->columns([
-                TextColumn::make('assignee.name')->label('Nhân viên')->searchable()->sortable(),
+                UserStackColumn::assignee(),
                 TextColumn::make('period_month')->label('Tháng')->sortable(),
                 TextColumn::make('stores_assigned')->label('Store giao')->alignCenter(),
                 TextColumn::make('stores_checked')->label('Đã kiểm tra')->alignCenter(),

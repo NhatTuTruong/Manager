@@ -59,6 +59,12 @@ class ImportGoogleAdsCsvAction
                     $body .= " · Chưa gắn Store: {$stats['skipped_unmapped']} (gắn Store rồi nhập lại)";
                 }
 
+                $errorCount = count($stats['errors'] ?? []);
+
+                if ($errorCount > 0) {
+                    $body .= " · {$errorCount} dòng lỗi. Xem danh sách tại tab Nhập dữ liệu.";
+                }
+
                 Notification::make()
                     ->title('Đã nhập Excel Google Ads')
                     ->body($body)

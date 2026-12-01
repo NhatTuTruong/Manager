@@ -3,13 +3,13 @@
 namespace App\Filament\Resources\StoreAssignmentResource\Pages;
 
 use App\Filament\Resources\StoreAssignmentResource;
-use App\Models\Store;
 use App\Models\StoreAssignment;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Actions;
@@ -19,8 +19,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
 
 /**
- * Sửa phân công = quản lý trọn bộ Store của 1 nhân viên trong 1 lần:
- * tick thêm Store để giao, bỏ tick để thu hồi.
+ * Sửa phân công theo Store: chọn nhân viên đang phụ trách store đó.
  *
  * @property-read Schema $form
  */
@@ -32,24 +31,24 @@ class EditStoreAssignment extends Page
 
     public ?array $data = [];
 
-    public ?int $assigneeId = null;
+    public ?int $storeId = null;
 
     public function mount(int|string $record): void
     {
         abort_unless(StoreAssignmentResource::canEdit(StoreAssignment::query()->findOrFail($record)), 403);
 
-        $assignment = StoreAssignment::query()->findOrFail($record);
-        $this->assigneeId = (int) $assignment->assignee_user_id;
+        $assignment = StoreAssignment::query()->with('store')->findOrFail($record);
+        $this->storeId = (int) $assignment->store_id;
 
-        $activeStoreIds = StoreAssignment::query()
-            ->where('assignee_user_id', $this->assigneeId)
+        $assigneeIds = StoreAssignment::query()
+            ->where('store_id', $this->storeId)
             ->where('is_active', true)
-            ->pluck('store_id')
+            ->pluck('assignee_user_id')
             ->all();
 
         $this->form->fill([
-            'assignee_user_id' => $this->assigneeId,
-            'store_ids' => $activeStoreIds,
+            'store_name' => $assignment->store?->name,
+            'assignee_user_ids' => $assigneeIds,
             'assigned_at' => now()->toDateString(),
             'is_active' => true,
         ]);
@@ -64,25 +63,24 @@ class EditStoreAssignment extends Page
     {
         return $schema
             ->components([
-                Select::make('assignee_user_id')
-                    ->label('Nhân viên')
-                    ->options(fn (): array => User::query()->where('role', '!=', 'admin')->orderBy('name')->pluck('name', 'id')->all())
+                TextInput::make('store_name')
+                    ->label('Store')
                     ->disabled()
                     ->dehydrated(false),
-                Select::make('store_ids')
-                    ->label('Các Store đang phụ trách')
-                    ->options(fn (): array => Store::query()->orderBy('name')->pluck('name', 'id')->all())
+                Select::make('assignee_user_ids')
+                    ->label('Nhân viên phụ trách')
+                    ->options(fn (): array => User::query()->where('role', '!=', 'admin')->orderBy('name')->pluck('name', 'id')->all())
                     ->searchable()
                     ->multiple()
                     ->required()
-                    ->helperText('Tick thêm Store để giao, bỏ tick Store để thu hồi trong 1 lần lưu.'),
-                DatePicker::make('assigned_at')->label('Ngày giao (áp dụng cho Store mới giao)')->native(false)->displayFormat('d/m/Y'),
+                    ->helperText('Chọn các nhân viên được phân công Store này. Bỏ chọn để thu hồi.'),
+                DatePicker::make('assigned_at')->label('Ngày giao (áp dụng cho nhân viên mới)')->native(false)->displayFormat('d/m/Y'),
                 Select::make('is_active')
-                    ->label('Trạng thái (áp dụng cho Store mới giao)')
+                    ->label('Trạng thái (áp dụng cho nhân viên mới)')
                     ->options([1 => 'Đang phụ trách', 0 => 'Đã bàn giao'])
                     ->default(1)
                     ->required(),
-                Textarea::make('note')->label('Ghi chú (áp dụng cho Store mới giao)')->rows(3)->columnSpanFull(),
+                Textarea::make('note')->label('Ghi chú (áp dụng cho nhân viên mới)')->rows(3)->columnSpanFull(),
             ])
             ->columns(2);
     }
@@ -109,30 +107,30 @@ class EditStoreAssignment extends Page
 
     public function save(): void
     {
-        abort_unless($this->assigneeId !== null, 403);
+        abort_unless($this->storeId !== null, 403);
 
         $record = StoreAssignment::query()
-            ->where('assignee_user_id', $this->assigneeId)
+            ->where('store_id', $this->storeId)
             ->firstOrFail();
 
         abort_unless(StoreAssignmentResource::canEdit($record), 403);
 
-        $wanted = collect($this->form->getState()['store_ids'] ?? [])->map(fn ($id): int => (int) $id)->all();
+        $wanted = collect($this->form->getState()['assignee_user_ids'] ?? [])->map(fn ($id): int => (int) $id)->all();
         $state = $this->form->getState();
 
         $current = StoreAssignment::query()
-            ->where('assignee_user_id', $this->assigneeId)
+            ->where('store_id', $this->storeId)
             ->where('is_active', true)
-            ->pluck('store_id')
+            ->pluck('assignee_user_id')
             ->map(fn ($id): int => (int) $id)
             ->all();
 
         $toAdd = array_diff($wanted, $current);
         $toRemove = array_diff($current, $wanted);
 
-        foreach ($toAdd as $storeId) {
+        foreach ($toAdd as $assigneeId) {
             StoreAssignment::query()->updateOrCreate(
-                ['store_id' => $storeId, 'assignee_user_id' => $this->assigneeId],
+                ['store_id' => $this->storeId, 'assignee_user_id' => $assigneeId],
                 [
                     'assigned_at' => $state['assigned_at'] ?? now()->toDateString(),
                     'is_active' => (bool) ($state['is_active'] ?? true),
@@ -144,13 +142,13 @@ class EditStoreAssignment extends Page
 
         if ($toRemove !== []) {
             StoreAssignment::query()
-                ->where('assignee_user_id', $this->assigneeId)
-                ->whereIn('store_id', $toRemove)
+                ->where('store_id', $this->storeId)
+                ->whereIn('assignee_user_id', $toRemove)
                 ->update(['is_active' => false, 'handed_over_at' => now()->toDateString()]);
         }
 
         Notification::make()
-            ->title('Đã lưu phân công: +'.count($toAdd).' Store, −'.count($toRemove).' Store')
+            ->title('Đã lưu phân công: +'.count($toAdd).' nhân viên, −'.count($toRemove).' nhân viên')
             ->success()
             ->send();
 

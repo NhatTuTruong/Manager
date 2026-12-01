@@ -10,7 +10,6 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
-use Filament\Notifications\Notification;
 use Filament\Schemas\Components\View;
 use Filament\Support\Icons\Heroicon;
 
@@ -81,25 +80,7 @@ class ImportFinanceCsvAction
                 $file = $data['file'];
                 $type = $name === 'importCommissionsCsv' ? 'commissions' : 'payments';
                 $stats = $history->run($type, $history->filename($file), fn (): array => $importer($file));
-                $skipped = $stats['skipped'] > 0
-                    ? "Bỏ qua {$stats['skipped']} dòng (thiếu Store hoặc dữ liệu)."
-                    : null;
-
-                if ($stats['imported'] === 0) {
-                    Notification::make()
-                        ->title('Không nhập được dòng nào')
-                        ->body($skipped ?? 'Kiểm tra tên Store và định dạng cột trên file mẫu.')
-                        ->warning()
-                        ->send();
-
-                    return;
-                }
-
-                Notification::make()
-                    ->title("Đã nhập {$stats['imported']} {$noun}")
-                    ->body($skipped)
-                    ->success()
-                    ->send();
+                DataImportService::notifyResult($noun, $stats);
             });
     }
 }

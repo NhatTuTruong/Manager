@@ -6,6 +6,7 @@ use App\Enums\EmploymentStatus;
 use App\Enums\UserRole;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
+use Filament\Models\Contracts\HasAvatar;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -13,10 +14,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Storage;
 
-#[Fillable(['name', 'email', 'phone', 'password', 'role', 'permissions', 'started_at', 'employment_status'])]
+#[Fillable(['name', 'email', 'phone', 'password', 'role', 'permissions', 'started_at', 'employment_status', 'avatar_path'])]
 #[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable implements FilamentUser
+class User extends Authenticatable implements FilamentUser, HasAvatar
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
@@ -33,9 +35,39 @@ class User extends Authenticatable implements FilamentUser
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::updating(function (User $user): void {
+            if (! $user->isDirty('avatar_path')) {
+                return;
+            }
+
+            $previous = $user->getOriginal('avatar_path');
+
+            if (filled($previous) && $previous !== $user->avatar_path) {
+                Storage::disk('public')->delete($previous);
+            }
+        });
+
+        static::deleting(function (User $user): void {
+            if (filled($user->avatar_path)) {
+                Storage::disk('public')->delete($user->avatar_path);
+            }
+        });
+    }
+
     public function canAccessPanel(Panel $panel): bool
     {
         return true;
+    }
+
+    public function getFilamentAvatarUrl(): ?string
+    {
+        if (blank($this->avatar_path)) {
+            return null;
+        }
+
+        return '/storage/'.$this->avatar_path;
     }
 
     public function isAdmin(): bool

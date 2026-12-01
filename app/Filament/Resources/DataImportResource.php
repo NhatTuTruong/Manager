@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Enums\NavGroup;
 use App\Filament\Concerns\ChecksDataManagement;
+use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Filament\Resources\DataImportResource\Pages\ListDataImports;
 use App\Models\DataImport;
 use App\Services\DataImportService;
@@ -20,7 +21,7 @@ use Filament\Tables\Table;
 class DataImportResource extends Resource
 {
     use ChecksDataManagement;
-    use \App\Filament\Concerns\ChecksSidebarPermission;
+    use ChecksSidebarPermission;
 
     protected static ?string $permissionKey = 'data_imports';
 
@@ -43,6 +44,11 @@ class DataImportResource extends Resource
                 TextColumn::make('filename')->label('Tên tệp')->searchable(),
                 TextColumn::make('user.name')->label('Người nhập')->placeholder('—'),
                 TextColumn::make('affected_records')->label('Số bản ghi thay đổi')->numeric(),
+                TextColumn::make('errors')
+                    ->label('Số lỗi')
+                    ->state(fn (DataImport $record): int => count($record->errors ?? []))
+                    ->badge()
+                    ->color(fn (DataImport $record): string => count($record->errors ?? []) > 0 ? 'danger' : 'gray'),
                 TextColumn::make('restored_at')->label('Đã khôi phục lúc')->dateTime('d/m/Y H:i:s')->placeholder('—'),
             ])
             ->filters([
@@ -50,6 +56,27 @@ class DataImportResource extends Resource
             ])
             ->defaultSort('id', 'desc')
             ->recordActions([
+                Action::make('errors')
+                    ->label('Xem lỗi')
+                    ->icon(Heroicon::OutlinedExclamationTriangle)
+                    ->color('danger')
+                    ->visible(fn (DataImport $record): bool => count($record->errors ?? []) > 0)
+                    ->modalHeading('Danh sách lỗi nhập dữ liệu')
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Đóng')
+                    ->modalContent(function (DataImport $record) {
+                        $lines = collect($record->errors ?? [])
+                            ->map(function (array $error): string {
+                                $line = $error['line'] ?? null;
+                                $prefix = $line ? "Dòng {$line}: " : '';
+
+                                return $prefix.($error['message'] ?? '');
+                            })
+                            ->filter()
+                            ->values();
+
+                        return view('filament.data-imports.errors', ['errors' => $lines]);
+                    }),
                 Action::make('restore')
                     ->label('Khôi phục')
                     ->icon(Heroicon::OutlinedArrowUturnLeft)

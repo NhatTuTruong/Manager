@@ -106,7 +106,7 @@ CSV);
 
         $count = app(StoreCsvService::class)->importFromPath($path);
 
-        $this->assertSame(1, $count);
+        $this->assertSame(1, $count['imported']);
         $store = Store::query()->where('name', 'CsvStore')->first();
         $this->assertNotNull($store);
         $this->assertSame('https://csv.example', $store->website);
@@ -122,12 +122,12 @@ CSV);
             $name = 'Status-'.$status->value;
             $path = $this->tempCsv("Tên Store,Trạng thái\n{$name},{$status->getLabel()}\n");
 
-            $this->assertSame(1, $csv->importFromPath($path));
+            $this->assertSame(1, $csv->importFromPath($path)['imported']);
             $this->assertSame($status, Store::query()->where('name', $name)->first()?->status);
         }
 
         $path = $this->tempCsv("Tên Store,Trạng thái\nLegacyTesting,Đang thử nghiệm\n");
-        $this->assertSame(1, $csv->importFromPath($path));
+        $this->assertSame(1, $csv->importFromPath($path)['imported']);
         $this->assertSame(StoreStatus::Testing, Store::query()->where('name', 'LegacyTesting')->first()?->status);
     }
 
@@ -137,7 +137,7 @@ CSV);
 
         $count = app(StoreCsvService::class)->importFromPath($path);
 
-        $this->assertSame(1, $count);
+        $this->assertSame(1, $count['imported']);
         $store = Store::query()->where('name', 'PayStore')->first();
         $this->assertNotNull($store);
         $this->assertSame('https://app.example/login', $store->login_url);
@@ -153,7 +153,7 @@ CSV);
 
         $count = app(StoreCsvService::class)->importFromPath($path);
 
-        $this->assertSame(1, $count);
+        $this->assertSame(1, $count['imported']);
         $store = Store::query()->where('name', 'CouponStore')->first();
         $this->assertNotNull($store);
         $this->assertSame('https://brand.example', $store->website);
