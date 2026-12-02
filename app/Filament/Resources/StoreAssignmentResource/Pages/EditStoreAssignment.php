@@ -40,17 +40,24 @@ class EditStoreAssignment extends Page
         $assignment = StoreAssignment::query()->with('store')->findOrFail($record);
         $this->storeId = (int) $assignment->store_id;
 
-        $assigneeIds = StoreAssignment::query()
+        $activeIds = StoreAssignment::query()
             ->where('store_id', $this->storeId)
             ->where('is_active', true)
             ->pluck('assignee_user_id')
             ->all();
 
+        $assigneeIds = $activeIds !== []
+            ? $activeIds
+            : StoreAssignment::query()
+                ->where('store_id', $this->storeId)
+                ->pluck('assignee_user_id')
+                ->all();
+
         $this->form->fill([
             'store_name' => $assignment->store?->name,
             'assignee_user_ids' => $assigneeIds,
             'assigned_at' => now()->toDateString(),
-            'is_active' => true,
+            'is_active' => $activeIds !== [],
         ]);
     }
 
@@ -76,10 +83,11 @@ class EditStoreAssignment extends Page
                     ->helperText('Chọn các nhân viên được phân công Store này. Bỏ chọn để thu hồi.'),
                 DatePicker::make('assigned_at')->label('Ngày giao (áp dụng cho nhân viên mới)')->native(false)->displayFormat('d/m/Y'),
                 Select::make('is_active')
-                    ->label('Trạng thái (áp dụng cho nhân viên mới)')
+                    ->label('Trạng thái')
                     ->options([1 => 'Đang phụ trách', 0 => 'Đã bàn giao'])
                     ->default(1)
-                    ->required(),
+                    ->required()
+                    ->helperText('Đã bàn giao: nhân viên không còn thấy store, dòng vẫn giữ trên bảng. Muốn mất hẳn lịch sử thì dùng Xóa.'),
                 Textarea::make('note')->label('Ghi chú (áp dụng cho nhân viên mới)')->rows(3)->columnSpanFull(),
             ])
             ->columns(2);
@@ -117,6 +125,7 @@ class EditStoreAssignment extends Page
 
         $wanted = collect($this->form->getState()['assignee_user_ids'] ?? [])->map(fn ($id): int => (int) $id)->all();
         $state = $this->form->getState();
+        $isActive = StoreAssignment::statusIsActive($state['is_active'] ?? true);
 
         $current = StoreAssignment::query()
             ->where('store_id', $this->storeId)
@@ -133,8 +142,8 @@ class EditStoreAssignment extends Page
                 ['store_id' => $this->storeId, 'assignee_user_id' => $assigneeId],
                 [
                     'assigned_at' => $state['assigned_at'] ?? now()->toDateString(),
-                    'is_active' => (bool) ($state['is_active'] ?? true),
-                    'handed_over_at' => ! empty($state['is_active']) ? null : now()->toDateString(),
+                    'is_active' => $isActive,
+                    'handed_over_at' => $isActive ? null : now()->toDateString(),
                     'note' => $state['note'] ?? null,
                 ],
             );
@@ -147,8 +156,20 @@ class EditStoreAssignment extends Page
                 ->update(['is_active' => false, 'handed_over_at' => now()->toDateString()]);
         }
 
+        if ($wanted !== []) {
+            StoreAssignment::query()
+                ->where('store_id', $this->storeId)
+                ->whereIn('assignee_user_id', $wanted)
+                ->update([
+                    'is_active' => $isActive,
+                    'handed_over_at' => $isActive ? null : now()->toDateString(),
+                ]);
+        }
+
         Notification::make()
-            ->title('Đã lưu phân công: +'.count($toAdd).' nhân viên, −'.count($toRemove).' nhân viên')
+            ->title($isActive
+                ? 'Đã lưu phân công: +'.count($toAdd).' nhân viên, −'.count($toRemove).' nhân viên'
+                : 'Đã bàn giao Store: thu hồi '.count($wanted).' nhân viên')
             ->success()
             ->send();
 

@@ -277,11 +277,15 @@ class GoogleAdsCsvService
             $storeId = $this->matchStore($name, $stores)?->id;
         }
 
+        $currency = strtoupper(trim((string) ($record['currency'] ?? '')) ?: 'USD');
+        $budgetUsd = app(GoogleAdsCampaignWriter::class)->budgetUsdFromPayload($record, $currency);
+
         $campaign->fill([
             'external_campaign_id' => $externalId !== '' ? $externalId : $campaign->external_campaign_id,
             'name' => $name,
             'status' => $status,
             'store_id' => $storeId,
+            ...($budgetUsd !== null ? ['budget_usd' => $budgetUsd] : []),
         ]);
         $campaign->save();
 
@@ -392,6 +396,11 @@ class GoogleAdsCsvService
             'campaign status' => 'status',
             'campaign state' => 'status',
             'trang thai' => 'status',
+            'budget' => 'budget',
+            'ngan sach' => 'budget',
+            'ngan sach ngay' => 'budget',
+            'daily budget' => 'budget',
+            'budget (daily)' => 'budget',
         ];
 
         $map = [];

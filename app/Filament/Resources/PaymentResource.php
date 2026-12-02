@@ -9,7 +9,9 @@ use App\Filament\Resources\PaymentResource\Pages;
 use App\Models\Payment;
 use App\Support\DisplayCurrency;
 use App\Support\Money;
+use App\Support\PaymentCommissionBalance;
 use BackedEnum;
+use Closure;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -21,12 +23,14 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class PaymentResource extends Resource
 {
@@ -35,6 +39,7 @@ class PaymentResource extends Resource
     protected static ?string $model = Payment::class;
 
     protected static ?string $permissionKey = 'payments';
+
     protected static ?string $navigationLabel = 'Thanh toán';
 
     protected static ?string $modelLabel = 'thanh toán';
@@ -51,10 +56,10 @@ class PaymentResource extends Resource
     {
         return $schema->components([
             Section::make()->columns(2)->schema([
-                Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload()->required(),
+                Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload()->required()->live(),
                 DatePicker::make('paid_on')->label('Ngày nhận')->required()->native(false)->displayFormat('d/m/Y')->default(now()),
-                TextInput::make('amount')->label('Số tiền')->numeric()->required()->prefix('$'),
-                Select::make('currency')->label('Tiền tệ')->options(['USD' => 'USD', 'EUR' => 'EUR', 'GBP' => 'GBP', 'CAD' => 'CAD', 'VND' => 'VND'])->default('USD'),
+                static::amountInput(),
+                Select::make('currency')->label('Tiền tệ')->options(['USD' => 'USD', 'EUR' => 'EUR', 'GBP' => 'GBP', 'CAD' => 'CAD', 'VND' => 'VND'])->default('USD')->live(),
                 Select::make('method')->label('Phương thức')->options(PaymentMethod::class),
                 TextInput::make('reference')->label('Mã tham chiếu'),
                 FileUpload::make('receipt_path')->label('Chứng từ')->directory('receipts')->downloadable()->columnSpanFull(),
@@ -96,5 +101,27 @@ class PaymentResource extends Resource
             'create' => Pages\CreatePayment::route('/create'),
             'edit' => Pages\EditPayment::route('/{record}/edit'),
         ];
+    }
+
+    public static function amountInput(?Closure $storeId = null): TextInput
+    {
+        return TextInput::make('amount')
+            ->label('Số tiền')
+            ->numeric()
+            ->required()
+            ->prefix('$')
+            ->live(onBlur: true)
+            ->helperText(function (Get $get, ?Model $record) use ($storeId): ?string {
+                $resolved = $storeId !== null
+                    ? (int) $storeId($get, $record)
+                    : (int) ($get('store_id') ?? 0);
+
+                return PaymentCommissionBalance::helperText(
+                    $resolved > 0 ? $resolved : null,
+                    $get('amount'),
+                    $get('currency'),
+                    $record instanceof Payment ? $record->getKey() : null,
+                );
+            });
     }
 }

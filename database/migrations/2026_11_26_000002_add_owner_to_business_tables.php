@@ -64,36 +64,19 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::rename('ad_cost_months', 'ad_cost_months_owned');
-        Schema::create('ad_cost_months', function (Blueprint $table): void {
-            $table->string('month', 7)->primary();
-            $table->unsignedInteger('version')->default(0);
-            $table->timestamp('closed_at')->nullable();
-        });
-        DB::table('ad_cost_months_owned')->orderBy('month')->each(function (object $row): void {
-            DB::table('ad_cost_months')->insertOrIgnore([
-                'month' => $row->month,
-                'version' => $row->version,
-                'closed_at' => $row->closed_at,
-            ]);
-        });
-        Schema::drop('ad_cost_months_owned');
+        $this->restoreLegacyAdCostMonths();
 
-        Schema::table('gmail_accounts', function (Blueprint $table): void {
-            $table->dropUnique('gmail_accounts_user_email_unique');
-            $table->unique('email');
-        });
-
-        Schema::table('currencies', function (Blueprint $table): void {
-            $table->dropUnique('currencies_user_code_unique');
-            $table->unique('code');
-        });
-
-        Schema::table('app_settings', function (Blueprint $table): void {
-            $table->dropUnique('app_settings_user_unique');
-        });
+        // MySQL binds the user_id foreign key to these unique indexes (leftmost
+        // prefix). Drop the FK first or DROP INDEX fails with error 1553.
+        $this->restoreUniqueAfterDroppingUserForeign('gmail_accounts', 'gmail_accounts_user_email_unique', ['email']);
+        $this->restoreUniqueAfterDroppingUserForeign('currencies', 'currencies_user_code_unique', ['code']);
+        $this->restoreUniqueAfterDroppingUserForeign('app_settings', 'app_settings_user_unique', []);
 
         foreach (array_reverse($this->tables) as $tableName) {
+            if (! Schema::hasColumn($tableName, 'user_id')) {
+                continue;
+            }
+
             Schema::table($tableName, function (Blueprint $table): void {
                 $table->dropConstrainedForeignId('user_id');
             });
@@ -135,5 +118,53 @@ return new class extends Migration
         });
 
         Schema::drop('ad_cost_months_legacy');
+    }
+
+    private function restoreLegacyAdCostMonths(): void
+    {
+        if (! Schema::hasTable('ad_cost_months') || ! Schema::hasColumn('ad_cost_months', 'user_id')) {
+            return;
+        }
+
+        Schema::rename('ad_cost_months', 'ad_cost_months_owned');
+        Schema::create('ad_cost_months', function (Blueprint $table): void {
+            $table->string('month', 7)->primary();
+            $table->unsignedInteger('version')->default(0);
+            $table->timestamp('closed_at')->nullable();
+        });
+        DB::table('ad_cost_months_owned')->orderBy('month')->each(function (object $row): void {
+            DB::table('ad_cost_months')->insertOrIgnore([
+                'month' => $row->month,
+                'version' => $row->version,
+                'closed_at' => $row->closed_at,
+            ]);
+        });
+        Schema::drop('ad_cost_months_owned');
+    }
+
+    /**
+     * @param  list<string>  $uniqueColumns
+     */
+    private function restoreUniqueAfterDroppingUserForeign(string $tableName, string $uniqueName, array $uniqueColumns): void
+    {
+        if (! Schema::hasTable($tableName) || ! Schema::hasIndex($tableName, $uniqueName)) {
+            return;
+        }
+
+        Schema::table($tableName, function (Blueprint $table): void {
+            $table->dropForeign(['user_id']);
+        });
+
+        Schema::table($tableName, function (Blueprint $table) use ($uniqueName, $uniqueColumns): void {
+            $table->dropUnique($uniqueName);
+
+            if ($uniqueColumns !== []) {
+                $table->unique($uniqueColumns);
+            }
+        });
+
+        Schema::table($tableName, function (Blueprint $table): void {
+            $table->foreign('user_id')->references('id')->on('users')->nullOnDelete();
+        });
     }
 };

@@ -86,10 +86,13 @@ class StoreAssignmentResource extends Resource
             ->modifyQueryUsing(function (Builder $query): Builder {
                 $assignments = $query->getModel()->getTable();
 
-                return $query->where($assignments.'.is_active', true)
+                return $query
+                    ->select($assignments.'.*')
+                    ->selectRaw(
+                        '(SELECT MAX(assignment_status.is_active) FROM store_assignments AS assignment_status WHERE assignment_status.store_id = '.$assignments.'.store_id) as is_active'
+                    )
                     ->whereIn($query->getModel()->getQualifiedKeyName(), StoreAssignment::query()
-                        ->selectRaw('MIN(id)')
-                        ->where('is_active', true)
+                        ->selectRaw('COALESCE(MIN(CASE WHEN is_active = 1 THEN id END), MIN(id))')
                         ->groupBy('store_id'));
             })
             ->columns([
@@ -112,11 +115,12 @@ class StoreAssignmentResource extends Resource
                 EditAction::make()->visible(fn (): bool => static::manager()),
                 DeleteAction::make()
                     ->visible(fn (): bool => static::manager())
+                    ->modalHeading('Xóa phân công')
+                    ->modalDescription('Xóa hẳn mọi bản ghi phân công của store này. Khác với Đã bàn giao: không giữ lịch sử trên bảng.')
                     ->action(function (StoreAssignment $record): void {
                         StoreAssignment::query()
                             ->where('store_id', $record->store_id)
-                            ->where('is_active', true)
-                            ->update(['is_active' => false, 'handed_over_at' => now()->toDateString()]);
+                            ->delete();
                     }),
             ])
             ->toolbarActions([
@@ -155,11 +159,11 @@ class StoreAssignmentResource extends Resource
                         ->deselectRecordsAfterCompletion(),
                     DeleteBulkAction::make()
                         ->visible(fn (): bool => static::manager())
+                        ->modalDescription('Xóa hẳn mọi bản ghi phân công của các store đã chọn.')
                         ->action(function (Collection $records): void {
                             StoreAssignment::query()
                                 ->whereIn('store_id', $records->pluck('store_id'))
-                                ->where('is_active', true)
-                                ->update(['is_active' => false, 'handed_over_at' => now()->toDateString()]);
+                                ->delete();
                         }),
                 ]),
             ])

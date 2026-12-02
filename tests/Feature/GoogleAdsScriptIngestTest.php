@@ -29,6 +29,7 @@ class GoogleAdsScriptIngestTest extends TestCase
         parent::setUp();
 
         $this->seed();
+        Store::query()->firstOrCreate(['name' => 'SIHOO']);
         AppSetting::current()->update(['google_ads_script_secret' => self::SECRET]);
     }
 
@@ -61,6 +62,7 @@ class GoogleAdsScriptIngestTest extends TestCase
 
         $this->assertSame($account->id, $campaign->google_ads_account_id);
         $this->assertSame('SIHOO', $campaign->store->name);
+        $this->assertEquals(50.0, (float) $campaign->budget_usd);
         $this->assertNotNull($account->fresh()->last_synced_at);
 
         $cost = AdCost::query()->where('google_ads_campaign_id', $campaign->id)->sole();
@@ -154,7 +156,9 @@ class GoogleAdsScriptIngestTest extends TestCase
 
     public function test_campaign_catalog_can_be_sent_in_multiple_requests(): void
     {
-        $this->assertStringContainsString('campaigns.slice(i, i + CAMPAIGN_CHUNK)', GoogleAdsScript::render('/ingest', 'secret'));
+        $script = GoogleAdsScript::render('/ingest', 'secret');
+        $this->assertStringContainsString('campaigns.slice(i, i + CAMPAIGN_CHUNK)', $script);
+        $this->assertStringContainsString('campaign_budget.amount_micros', $script);
     }
 
     public function test_cost_history_and_monthly_snapshots_survive_resync(): void
@@ -255,7 +259,7 @@ class GoogleAdsScriptIngestTest extends TestCase
             'currency' => 'USD',
             'rows' => [
                 [
-                    'campaign' => ['id' => '998877', 'name' => 'US | SIHOO | Search', 'status' => 'ENABLED'],
+                    'campaign' => ['id' => '998877', 'name' => 'US | SIHOO | Search', 'status' => 'ENABLED', 'budgetMicros' => 50_000_000],
                     'segments' => ['date' => now()->toDateString()],
                     'metrics' => ['impressions' => 1000, 'clicks' => 40, 'costMicros' => $costMicros, 'conversions' => 2, 'conversionsValue' => 150],
                 ],

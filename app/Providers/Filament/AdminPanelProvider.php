@@ -41,7 +41,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogoHeight('2.25rem')
             ->darkMode(false)
             ->defaultThemeMode(ThemeMode::Light)
-            ->font('Poppins')
+            ->font('Be Vietnam Pro')
             ->colors([
                 'primary' => Color::hex('#0C2340'),
                 'gray' => Color::Slate,
@@ -65,6 +65,14 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::GLOBAL_SEARCH_AFTER,
                 fn (): View => view('filament.topbar.header-notifications'),
+            )
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): View => view('filament.scripts.fonts'),
+            )
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn (): View => view('filament.scripts.period-range'),
             )
             ->middleware([
                 EncryptCookies::class,

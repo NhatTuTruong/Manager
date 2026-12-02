@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\CommissionStatus;
 use App\Enums\EvaluationStatus;
 use App\Enums\NavGroup;
 use App\Filament\Concerns\ChecksSidebarPermission;
@@ -52,9 +53,15 @@ class ProfitLoss extends Page implements HasTable
         return $table
             ->query(
                 Store::query()
-                    ->with('network')
                     ->withSum(['commissions as commissions_usd' => fn ($query) => $this->applyPeriodFilter(
-                        $query->where('status', '!=', 'rejected'),
+                        $query->where('status', '!=', CommissionStatus::Rejected),
+                        'occurred_on',
+                    )], 'amount_usd')
+                    ->withSum(['commissions as approved_usd' => fn ($query) => $this->applyPeriodFilter(
+                        $query->whereIn('status', [
+                            CommissionStatus::Approved,
+                            CommissionStatus::Paid,
+                        ]),
                         'occurred_on',
                     )], 'amount_usd')
                     ->withSum(['payments as payments_usd' => fn ($query) => $this->applyPeriodFilter($query, 'paid_on')], 'amount_usd')
@@ -65,10 +72,11 @@ class ProfitLoss extends Page implements HasTable
                     ->label('Store')
                     ->searchable()
                     ->url(fn (Store $record) => StoreResource::getUrl('edit', ['record' => $record])),
-                TextColumn::make('network.name')->label('Mạng lưới'),
-                TextColumn::make('ads_usd')->label('Chi phí Ads')->formatStateUsing(Money::formatter())->sortable()
-                    ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),
                 TextColumn::make('commissions_usd')->label('Hoa hồng ghi nhận')->formatStateUsing(Money::formatter())->sortable()
+                    ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),
+                TextColumn::make('approved_usd')->label('Hoa hồng đã duyệt')->formatStateUsing(Money::formatter())->sortable()
+                    ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),
+                TextColumn::make('ads_usd')->label('Chi phí Ads')->formatStateUsing(Money::formatter())->sortable()
                     ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),
                 TextColumn::make('payments_usd')->label('Đã nhận')->formatStateUsing(Money::formatter())->sortable()
                     ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),
@@ -80,10 +88,10 @@ class ProfitLoss extends Page implements HasTable
                     ->summarize($this->remainingSummary()),
                 TextColumn::make('estimated_profit')
                     ->label('LN tạm tính')
-                    ->state(fn (Store $record): float => (float) $record->commissions_usd - (float) $record->ads_usd)
+                    ->state(fn (Store $record): float => (float) $record->approved_usd - (float) $record->ads_usd)
                     ->formatStateUsing(Money::formatter())
-                    ->color(fn (Store $record): string => ((float) $record->commissions_usd - (float) $record->ads_usd) >= 0 ? 'success' : 'danger')
-                    ->summarize($this->profitSummary('commissions_usd')),
+                    ->color(fn (Store $record): string => ((float) $record->approved_usd - (float) $record->ads_usd) >= 0 ? 'success' : 'danger')
+                    ->summarize($this->profitSummary('approved_usd')),
                 TextColumn::make('actual_profit')
                     ->label('LN thực tế')
                     ->state(fn (Store $record): float => (float) $record->payments_usd - (float) $record->ads_usd)
@@ -98,7 +106,7 @@ class ProfitLoss extends Page implements HasTable
                             return '—';
                         }
 
-                        $roi = (((float) $record->commissions_usd - $ads) / $ads) * 100;
+                        $roi = (((float) $record->approved_usd - $ads) / $ads) * 100;
 
                         return number_format($roi, 1).'%';
                     }),

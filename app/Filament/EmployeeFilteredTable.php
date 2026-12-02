@@ -119,8 +119,16 @@ class EmployeeFilteredTable extends Table
                 $exists->selectRaw('1')
                     ->from('store_assignments as employee_siblings')
                     ->whereColumn('employee_siblings.store_id', 'store_assignments.store_id')
-                    ->where('employee_siblings.is_active', true)
-                    ->whereColumn('employee_siblings.assignee_user_id', 'employee_names.id');
+                    ->whereColumn('employee_siblings.assignee_user_id', 'employee_names.id')
+                    ->where(function (\Illuminate\Database\Query\Builder $status): void {
+                        $status->where('employee_siblings.is_active', true)
+                            ->orWhereNotExists(function (\Illuminate\Database\Query\Builder $active): void {
+                                $active->selectRaw('1')
+                                    ->from('store_assignments as employee_active')
+                                    ->whereColumn('employee_active.store_id', 'store_assignments.store_id')
+                                    ->where('employee_active.is_active', true);
+                            });
+                    });
             });
         }
 

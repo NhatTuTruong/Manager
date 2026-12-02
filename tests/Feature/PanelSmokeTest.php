@@ -15,6 +15,7 @@ use App\Models\Commission;
 use App\Models\GoogleAdsAccount;
 use App\Models\GoogleAdsCampaign;
 use App\Models\Payment;
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -180,6 +181,7 @@ class PanelSmokeTest extends TestCase
         $unselectedCampaign = $campaigns->last();
 
         Livewire::test(ListGoogleAdsCampaigns::class)
+            ->assertSee('Ngân sách')
             ->callTableBulkAction('delete', $selectedCampaigns);
 
         foreach ($selectedCampaigns as $campaign) {
@@ -225,25 +227,87 @@ class PanelSmokeTest extends TestCase
 
         $this->actingAs($user);
 
-        foreach (['/commissions', '/profit-loss', '/store-evaluation', '/ad-costs'] as $uri) {
+        foreach (['/commissions', '/payments', '/profit-loss', '/store-evaluation', '/ad-costs'] as $uri) {
             $this->get($uri)
                 ->assertOk()
                 ->assertSee('wire:model.live="selectedPeriod"', false)
                 ->assertSee('Hôm nay', false)
+                ->assertSee('Hôm qua', false)
+                ->assertSee('7 ngày', false)
+                ->assertSee('14 ngày', false)
+                ->assertSee('30 ngày', false)
                 ->assertSee('Tháng này', false)
                 ->assertSee('Tháng trước', false)
                 ->assertSee('<option value="all">Tất cả</option>', false)
                 ->assertSee('Tùy chỉnh', false)
                 ->assertDontSee('wire:model.blur.live="dateFrom"', false);
 
+            $html = $this->get($uri)->getContent();
+            $selectStart = strpos($html, 'wire:model.live="selectedPeriod"');
+            $this->assertNotFalse($selectStart, "Missing period select on {$uri}.");
+            $selectHtml = substr($html, $selectStart, (int) strpos($html, '</select>', $selectStart) - $selectStart);
+            $previous = 0;
+
+            foreach (['today', 'yesterday', 'last_7_days', 'last_14_days', 'last_30_days', 'this_month', 'last_month', 'all', 'custom'] as $value) {
+                $position = strpos($selectHtml, 'value="'.$value.'"');
+                $this->assertNotFalse($position, "Missing period option [{$value}] on {$uri}.");
+                $this->assertGreaterThan($previous, $position, "Period option [{$value}] is out of order on {$uri}.");
+                $previous = $position;
+            }
+
             $this->get($uri.'?period=custom')
                 ->assertOk()
                 ->assertSee('Từ ngày', false)
                 ->assertSee('Đến ngày', false)
-                ->assertSee('dateFrom', false)
-                ->assertSee('dateUntil', false)
+                ->assertSee('data-aff-period-range', false)
+                ->assertSee('data-aff-range-from', false)
+                ->assertSee('data-aff-range-until', false)
+                ->assertSee('aff-period-filter__calendar-icon', false)
                 ->assertSee('dd/mm/yyyy', false);
         }
+    }
+
+    public function test_custom_period_range_can_be_applied_from_the_calendar(): void
+    {
+        $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());
+
+        Livewire::test(ListAdCosts::class)
+            ->set('selectedPeriod', 'custom')
+            ->call('applyCustomPeriod', '31/01/2026', '01/01/2026')
+            ->assertSet('dateFrom', '01/01/2026')
+            ->assertSet('dateUntil', '31/01/2026')
+            ->assertSet('selectedPeriod', 'custom');
+    }
+
+    public function test_ad_cost_last_seven_days_period_excludes_older_rows(): void
+    {
+        $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());
+
+        $store = Store::query()->create(['name' => 'Ad Period Store']);
+        $inside = AdCost::query()->create([
+            'store_id' => $store->id,
+            'period_date' => now()->subDays(6)->toDateString(),
+            'cost' => 11,
+            'currency' => 'USD',
+        ]);
+        $today = AdCost::query()->create([
+            'store_id' => $store->id,
+            'period_date' => now()->toDateString(),
+            'cost' => 12,
+            'currency' => 'USD',
+        ]);
+        $older = AdCost::query()->create([
+            'store_id' => $store->id,
+            'period_date' => now()->subDays(7)->toDateString(),
+            'cost' => 13,
+            'currency' => 'USD',
+        ]);
+
+        Livewire::test(ListAdCosts::class)
+            ->set('selectedPeriod', 'last_7_days')
+            ->filterTable('store_id', $store->id)
+            ->assertCanSeeTableRecords([$inside, $today])
+            ->assertCanNotSeeTableRecords([$older]);
     }
 
     public function test_ad_cost_table_shows_totals_for_the_selected_store_and_period(): void
@@ -280,16 +344,71 @@ class PanelSmokeTest extends TestCase
         }
 
         $commissions = (float) Commission::query()->where('status', '!=', CommissionStatus::Rejected)->sum('amount_usd');
+        $approved = (float) Commission::query()->whereIn('status', [
+            CommissionStatus::Approved,
+            CommissionStatus::Paid,
+        ])->sum('amount_usd');
         $payments = (float) Payment::query()->sum('amount_usd');
         $ads = (float) AdCost::query()->sum('cost_usd');
 
-        Livewire::test(ProfitLoss::class)
-            ->set('selectedPeriod', 'all')
-            ->assertTableColumnSummarySet('estimated_profit', 'total', round($commissions - $ads, 2))
+        Livewire::withQueryParams(['period' => 'all'])
+            ->test(ProfitLoss::class)
+            ->assertSet('selectedPeriod', 'all')
+            ->assertSee('Hoa hồng đã duyệt')
+            ->assertTableColumnSummarySet('estimated_profit', 'total', round($approved - $ads, 2))
             ->assertTableColumnSummarySet('actual_profit', 'total', round($payments - $ads, 2));
 
-        Livewire::test(StoreEvaluation::class)
-            ->set('selectedPeriod', 'all')
+        Livewire::withQueryParams(['period' => 'all'])
+            ->test(StoreEvaluation::class)
+            ->assertSet('selectedPeriod', 'all')
             ->assertTableColumnSummarySet('profit', 'total', round($commissions - $ads, 2));
+    }
+
+    public function test_profit_loss_estimated_profit_and_roi_use_approved_commissions(): void
+    {
+        $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());
+
+        $store = Store::query()->create(['name' => 'PL Approved Store']);
+        AdCost::query()->create([
+            'store_id' => $store->id,
+            'period_date' => now()->toDateString(),
+            'cost' => 25,
+            'currency' => 'USD',
+        ]);
+        Commission::query()->create([
+            'store_id' => $store->id,
+            'occurred_on' => now()->toDateString(),
+            'amount' => 80,
+            'currency' => 'USD',
+            'status' => CommissionStatus::Pending,
+        ]);
+        Commission::query()->create([
+            'store_id' => $store->id,
+            'occurred_on' => now()->toDateString(),
+            'amount' => 50,
+            'currency' => 'USD',
+            'status' => CommissionStatus::Approved,
+        ]);
+        Commission::query()->create([
+            'store_id' => $store->id,
+            'occurred_on' => now()->toDateString(),
+            'amount' => 20,
+            'currency' => 'USD',
+            'status' => CommissionStatus::Paid,
+        ]);
+        Commission::query()->create([
+            'store_id' => $store->id,
+            'occurred_on' => now()->toDateString(),
+            'amount' => 30,
+            'currency' => 'USD',
+            'status' => CommissionStatus::Processing,
+        ]);
+
+        Livewire::withQueryParams(['period' => 'all'])
+            ->test(ProfitLoss::class)
+            ->assertSet('selectedPeriod', 'all')
+            ->assertTableColumnStateSet('approved_usd', 70.0, $store)
+            ->assertTableColumnStateSet('estimated_profit', 45.0, $store)
+            ->assertTableColumnStateSet('roi', '180.0%', $store);
     }
 }

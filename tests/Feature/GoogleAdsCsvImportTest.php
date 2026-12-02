@@ -91,6 +91,18 @@ CSV);
         $this->assertNull(GoogleAdsCampaign::query()->where('external_campaign_id', '900020')->value('store_id'));
     }
 
+    public function test_import_stores_campaign_daily_budget(): void
+    {
+        $path = $this->tempCsv(<<<'CSV'
+Campaign,Campaign ID,Day,Cost,Budget,Currency code,Customer ID
+NIIMBOT Search,900040,2026-11-01,10,75.5,USD,123-456-7890
+CSV);
+
+        app(GoogleAdsCsvService::class)->importFromPath($path);
+
+        $this->assertEquals(75.5, (float) GoogleAdsCampaign::query()->where('external_campaign_id', '900040')->value('budget_usd'));
+    }
+
     private function tempCsv(string $contents): string
     {
         $path = tempnam(sys_get_temp_dir(), 'ads');

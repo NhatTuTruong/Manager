@@ -30,6 +30,7 @@ class GoogleAdsCampaignResource extends Resource
     protected static ?string $model = GoogleAdsCampaign::class;
 
     protected static ?string $permissionKey = 'google_ads_campaigns';
+
     protected static ?string $navigationLabel = 'Chiến Dịch';
 
     protected static ?string $modelLabel = 'Chiến Dịch';
@@ -59,6 +60,11 @@ class GoogleAdsCampaignResource extends Resource
                         'paused' => 'Tạm dừng',
                         'removed' => 'Đã xóa',
                     ])->default('enabled'),
+                    TextInput::make('budget_usd')
+                        ->label('Ngân sách')
+                        ->numeric()
+                        ->minValue(0)
+                        ->helperText('Ngân sách ngày, quy USD.'),
                 ]),
         ]);
     }
@@ -70,6 +76,11 @@ class GoogleAdsCampaignResource extends Resource
                 TextColumn::make('name')->label('Tên Campaign')->searchable(),
                 TextColumn::make('account.name')->label('Tài khoản Google Ads'),
                 TextColumn::make('store.name')->label('Store')->placeholder('Chưa gắn Store')->badge(),
+                TextColumn::make('budget_usd')
+                    ->label('Ngân sách')
+                    ->formatStateUsing(Money::formatter())
+                    ->placeholder('—')
+                    ->sortable(),
                 TextColumn::make('ad_costs_sum_cost_usd')
                     ->label('Chi phí Ads')
                     ->formatStateUsing(Money::formatter())

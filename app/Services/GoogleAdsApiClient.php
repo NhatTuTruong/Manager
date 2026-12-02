@@ -62,6 +62,7 @@ SELECT
   campaign.id,
   campaign.name,
   campaign.status,
+  campaign_budget.amount_micros,
   segments.date,
   metrics.cost_micros,
   metrics.impressions,

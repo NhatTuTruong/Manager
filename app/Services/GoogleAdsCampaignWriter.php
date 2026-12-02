@@ -44,7 +44,14 @@ class GoogleAdsCampaignWriter
             return 'invalid';
         }
 
-        $campaign = $this->upsertCampaign($account, $externalId, $name, (string) ($campaignData['status'] ?? 'ENABLED'), $stores);
+        $campaign = $this->upsertCampaign(
+            $account,
+            $externalId,
+            $name,
+            (string) ($campaignData['status'] ?? 'ENABLED'),
+            $stores,
+            $this->budgetUsdFromPayload($row, $currency),
+        );
 
         if (! $campaign->store_id) {
             return 'unmapped';
@@ -56,8 +63,14 @@ class GoogleAdsCampaignWriter
     /**
      * @param  Collection<int, Store>  $stores
      */
-    public function upsertCampaign(GoogleAdsAccount $account, string $externalId, string $name, string $status, Collection $stores): GoogleAdsCampaign
-    {
+    public function upsertCampaign(
+        GoogleAdsAccount $account,
+        string $externalId,
+        string $name,
+        string $status,
+        Collection $stores,
+        ?float $budgetUsd = null,
+    ): GoogleAdsCampaign {
         $campaign = GoogleAdsCampaign::query()->firstOrNew([
             'google_ads_account_id' => $account->id,
             'external_campaign_id' => $externalId,
@@ -79,9 +92,48 @@ class GoogleAdsCampaignWriter
             },
             'store_id' => $storeId,
         ]);
+
+        if ($budgetUsd !== null) {
+            $campaign->budget_usd = $budgetUsd;
+        }
+
         $campaign->save();
 
         return $campaign;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function budgetUsdFromPayload(array $payload, string $currency = 'USD'): ?float
+    {
+        $campaign = is_array($payload['campaign'] ?? null) ? $payload['campaign'] : $payload;
+        $micros = $campaign['budgetMicros']
+            ?? $campaign['budget_micros']
+            ?? data_get($campaign, 'campaignBudget.amountMicros')
+            ?? data_get($campaign, 'campaign_budget.amount_micros')
+            ?? data_get($payload, 'campaignBudget.amountMicros')
+            ?? data_get($payload, 'campaign_budget.amount_micros');
+
+        if ($micros !== null && $micros !== '') {
+            $amount = ((float) $micros) / 1_000_000;
+
+            return $amount > 0
+                ? app(CurrencyConverter::class)->toUsd($amount, $currency)
+                : null;
+        }
+
+        $amount = $campaign['budget'] ?? $payload['budget'] ?? null;
+
+        if ($amount === null || $amount === '') {
+            return null;
+        }
+
+        $parsed = (float) $amount;
+
+        return $parsed > 0
+            ? app(CurrencyConverter::class)->toUsd($parsed, $currency)
+            : null;
     }
 
     /**

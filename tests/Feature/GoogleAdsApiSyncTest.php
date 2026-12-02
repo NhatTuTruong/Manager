@@ -6,6 +6,7 @@ use App\Models\AdCost;
 use App\Models\AppSetting;
 use App\Models\GoogleAdsAccount;
 use App\Models\GoogleAdsCampaign;
+use App\Models\Store;
 use App\Models\User;
 use App\Services\GoogleAdsAutoSyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -21,6 +22,7 @@ class GoogleAdsApiSyncTest extends TestCase
         parent::setUp();
 
         $this->seed();
+        Store::query()->firstOrCreate(['name' => 'NIIMBOT']);
     }
 
     public function test_guest_cannot_start_google_ads_oauth(): void

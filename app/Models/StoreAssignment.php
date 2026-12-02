@@ -39,6 +39,15 @@ class StoreAssignment extends Model
         return $this->belongsTo(Store::class);
     }
 
+    public static function statusIsActive(mixed $value): bool
+    {
+        if ($value === true || $value === 1 || $value === '1') {
+            return true;
+        }
+
+        return false;
+    }
+
     /**
      * Nhân viên (Quản lý) tự tạo hoặc nhập Store thì gắn phân công để họ thấy Store ngay.
      * Admin không cần phân công vì nhìn được toàn bộ.

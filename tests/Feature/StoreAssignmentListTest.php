@@ -109,4 +109,65 @@ class StoreAssignmentListTest extends TestCase
             ->where('is_active', true)
             ->exists());
     }
+
+    public function test_edit_handed_over_status_deactivates_selected_assignees(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $alice = User::factory()->create(['role' => UserRole::Manager]);
+        $bob = User::factory()->create(['role' => UserRole::Manager]);
+        $this->actingAs($admin);
+
+        $store = Store::query()->create(['name' => 'Handover Store']);
+        $aliceAssignment = StoreAssignment::query()->create([
+            'assignee_user_id' => $alice->id,
+            'store_id' => $store->id,
+            'is_active' => true,
+        ]);
+        $bobAssignment = StoreAssignment::query()->create([
+            'assignee_user_id' => $bob->id,
+            'store_id' => $store->id,
+            'is_active' => true,
+        ]);
+
+        Livewire::test(EditStoreAssignment::class, ['record' => $aliceAssignment->id])
+            ->fillForm([
+                'assignee_user_ids' => [$alice->id, $bob->id],
+                'assigned_at' => now()->toDateString(),
+                'is_active' => '0',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertFalse($aliceAssignment->fresh()->is_active);
+        $this->assertFalse($bobAssignment->fresh()->is_active);
+        $this->assertNotNull($aliceAssignment->fresh()->handed_over_at);
+        $this->assertFalse(
+            StoreAssignment::query()->where('store_id', $store->id)->where('is_active', true)->exists(),
+        );
+
+        Livewire::test(ListStoreAssignments::class)
+            ->assertSee('Handover Store')
+            ->assertSee('Đã bàn giao')
+            ->assertCanSeeTableRecords([$aliceAssignment->fresh()]);
+    }
+
+    public function test_delete_removes_assignment_history_for_the_store(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $alice = User::factory()->create(['role' => UserRole::Manager]);
+        $this->actingAs($admin);
+
+        $store = Store::query()->create(['name' => 'Delete Store']);
+        $assignment = StoreAssignment::query()->create([
+            'assignee_user_id' => $alice->id,
+            'store_id' => $store->id,
+            'is_active' => true,
+        ]);
+
+        Livewire::test(ListStoreAssignments::class)
+            ->callTableAction('delete', $assignment);
+
+        $this->assertDatabaseMissing('store_assignments', ['store_id' => $store->id]);
+        $this->assertDatabaseHas('stores', ['id' => $store->id]);
+    }
 }

@@ -18,12 +18,14 @@ class GoogleAdsCampaign extends Model
         'name',
         'status',
         'allocation_percent',
+        'budget_usd',
     ];
 
     protected function casts(): array
     {
         return [
             'allocation_percent' => 'decimal:2',
+            'budget_usd' => 'decimal:2',
         ];
     }
 

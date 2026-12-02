@@ -24,19 +24,28 @@ trait InteractsWithPeriodFilter
 
     public function updatedSelectedPeriod(): void
     {
-        $this->resetTable();
+        $this->refreshPeriodTable();
     }
 
     public function updatedDateFrom(?string $value): void
     {
         $this->normalizePeriod();
-        $this->resetTable();
+        $this->refreshPeriodTable();
     }
 
     public function updatedDateUntil(?string $value): void
     {
         $this->normalizePeriod();
-        $this->resetTable();
+        $this->refreshPeriodTable();
+    }
+
+    public function applyCustomPeriod(?string $from, ?string $until): void
+    {
+        $this->selectedPeriod = 'custom';
+        $this->dateFrom = $from;
+        $this->dateUntil = $until;
+        $this->normalizePeriod();
+        $this->refreshPeriodTable();
     }
 
     protected function applyPeriodFilter(Builder $query, string $dateColumn): Builder
@@ -54,6 +63,10 @@ trait InteractsWithPeriodFilter
     {
         return match ($this->selectedPeriod) {
             'today' => now()->startOfDay(),
+            'yesterday' => now()->subDay()->startOfDay(),
+            'last_7_days' => now()->subDays(6)->startOfDay(),
+            'last_14_days' => now()->subDays(13)->startOfDay(),
+            'last_30_days' => now()->subDays(29)->startOfDay(),
             'last_month' => now()->startOfMonth()->subMonth(),
             'custom' => $this->parsePeriodDate($this->dateFrom, now()->startOfMonth())->startOfDay(),
             default => now()->startOfMonth(),
@@ -64,10 +77,19 @@ trait InteractsWithPeriodFilter
     {
         return match ($this->selectedPeriod) {
             'today' => now()->endOfDay(),
+            'yesterday' => now()->subDay()->endOfDay(),
+            'last_7_days', 'last_14_days', 'last_30_days' => now()->endOfDay(),
             'last_month' => now()->startOfMonth()->subMonth()->endOfMonth(),
             'custom' => $this->parsePeriodDate($this->dateUntil, now()->endOfMonth())->endOfDay(),
             default => now()->endOfMonth(),
         };
+    }
+
+    private function refreshPeriodTable(): void
+    {
+        $this->bootedInteractsWithTable();
+        $this->resetPage();
+        $this->flushCachedTableRecords();
     }
 
     private function normalizePeriod(): void

@@ -8,6 +8,7 @@ use App\Filament\Pages\StoreEvaluation;
 use App\Filament\Resources\AdCostResource\Pages\ListAdCosts;
 use App\Filament\Resources\CommissionResource\Pages\ListCommissions;
 use App\Filament\Resources\GoogleAdsCampaignResource\Pages\ListGoogleAdsCampaigns;
+use App\Filament\Resources\PaymentResource\Pages\ListPayments;
 use App\Services\AdsReportMailbox;
 use App\Services\CurrencyConverter;
 use App\Services\DataImportService;
@@ -16,7 +17,9 @@ use App\Support\Tenancy;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Select;
 use Filament\Support\Facades\FilamentView;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Filament\Tables\View\TablesRenderHook;
 use Illuminate\Contracts\View\View;
@@ -88,6 +91,14 @@ class AppServiceProvider extends ServiceProvider
             });
         });
 
+        Select::configureUsing(function (Select $component): void {
+            $component->native(false);
+        });
+
+        SelectFilter::configureUsing(function (SelectFilter $filter): void {
+            $filter->native(false);
+        });
+
         DatePicker::configureUsing(function (DatePicker $component): void {
             $component
                 ->native(false)
@@ -127,6 +138,7 @@ class AppServiceProvider extends ServiceProvider
                 ListAdCosts::class,
                 ListCommissions::class,
                 ListGoogleAdsCampaigns::class,
+                ListPayments::class,
             ],
         );
     }

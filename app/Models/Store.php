@@ -7,6 +7,7 @@ use App\Enums\PaymentMethod;
 use App\Enums\StoreStatus;
 use App\Models\Concerns\BelongsToOwner;
 use App\Services\AdCostArchiveService;
+use App\Support\PaymentCommissionBalance;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -128,6 +129,11 @@ class Store extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function remainingCommissionUsd(?int $exceptPaymentId = null): float
+    {
+        return PaymentCommissionBalance::remainingUsd((int) $this->getKey(), $exceptPaymentId);
     }
 
     public function adCosts(): HasMany

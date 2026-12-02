@@ -89,6 +89,7 @@ class CreateStoreAssignment extends Page
         abort_unless(StoreAssignmentResource::canCreate(), 403);
 
         $data = $this->form->getState();
+        $isActive = StoreAssignment::statusIsActive($data['is_active'] ?? true);
         $created = 0;
         $skipped = 0;
 
@@ -98,7 +99,7 @@ class CreateStoreAssignment extends Page
                 'assignee_user_id' => (int) $data['assignee_user_id'],
             ]);
 
-            if ($assignment->exists && (bool) $assignment->is_active) {
+            if ($assignment->exists && (bool) $assignment->is_active && $isActive) {
                 $skipped++;
 
                 continue;
@@ -106,8 +107,8 @@ class CreateStoreAssignment extends Page
 
             $assignment->fill([
                 'assigned_at' => $data['assigned_at'] ?? now()->toDateString(),
-                'is_active' => (bool) ($data['is_active'] ?? true),
-                'handed_over_at' => ! empty($data['is_active']) ? null : now()->toDateString(),
+                'is_active' => $isActive,
+                'handed_over_at' => $isActive ? null : now()->toDateString(),
                 'note' => $data['note'] ?? null,
             ])->save();
             $created++;

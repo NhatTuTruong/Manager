@@ -7,7 +7,7 @@ namespace App\Support;
  */
 class GoogleAdsScript
 {
-    public const SYNC_DAYS = 30;
+    public const SYNC_DAYS = 60;
 
     public const CHUNK_SIZE = 5000;
 
@@ -73,11 +73,18 @@ function pushCurrentAccount() {
 
   var campaigns = [];
   var campaignResult = AdsApp.search(
-    "SELECT campaign.id, campaign.name, campaign.status FROM campaign WHERE campaign.status != 'REMOVED'"
+    "SELECT campaign.id, campaign.name, campaign.status, campaign_budget.amount_micros FROM campaign WHERE campaign.status != 'REMOVED'"
   );
   while (campaignResult.hasNext()) {
-    var c = campaignResult.next().campaign;
-    campaigns.push({ id: String(c.id), name: c.name, status: c.status });
+    var row = campaignResult.next();
+    var c = row.campaign;
+    var budget = row.campaignBudget || {};
+    campaigns.push({
+      id: String(c.id),
+      name: c.name,
+      status: c.status,
+      budgetMicros: Number(budget.amountMicros || 0)
+    });
   }
 
   var rows = [];
