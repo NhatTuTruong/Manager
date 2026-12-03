@@ -48,6 +48,7 @@ class AppSetting extends Model
         'reminder_days',
         'auto_reminders_enabled',
         'show_table_avatars',
+        'employees_can_create_stores',
         'google_ads_developer_token',
         'google_ads_client_id',
         'google_ads_client_secret',
@@ -69,6 +70,7 @@ class AppSetting extends Model
             'reminder_days' => 'array',
             'auto_reminders_enabled' => 'boolean',
             'show_table_avatars' => 'boolean',
+            'employees_can_create_stores' => 'boolean',
             'google_ads_developer_token' => 'encrypted',
             'google_ads_client_secret' => 'encrypted',
             'google_ads_refresh_token' => 'encrypted',
@@ -122,6 +124,16 @@ class AppSetting extends Model
             'reminder_days' => [15, 30],
             'auto_reminders_enabled' => false,
             'show_table_avatars' => true,
+            'employees_can_create_stores' => true,
         ];
+    }
+
+    public static function employeesCanCreateStores(): bool
+    {
+        $value = static::withoutGlobalScopes()
+            ->orderByDesc('updated_at')
+            ->value('employees_can_create_stores');
+
+        return $value === null ? true : (bool) $value;
     }
 }

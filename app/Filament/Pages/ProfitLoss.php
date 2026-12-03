@@ -9,8 +9,10 @@ use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Filament\Concerns\InteractsWithPeriodFilter;
 use App\Filament\Resources\StoreResource;
 use App\Models\Store;
+use App\Support\CsvDownload;
 use App\Support\Money;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
@@ -22,6 +24,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProfitLoss extends Page implements HasTable
 {
@@ -48,6 +51,92 @@ class ProfitLoss extends Page implements HasTable
         ]);
     }
 
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('export')
+                ->label('Xuất CSV')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->action(fn () => $this->downloadCsv()),
+        ];
+    }
+
+    private function downloadCsv(): StreamedResponse
+    {
+        $rows = [];
+        $totals = [
+            'commissions' => 0.0,
+            'approved' => 0.0,
+            'paid_commissions' => 0.0,
+            'ads' => 0.0,
+            'payments' => 0.0,
+        ];
+
+        foreach ($this->getFilteredSortedTableQuery()?->get() ?? [] as $record) {
+            $evaluation = EvaluationStatus::fromAmounts(
+                (float) $record->commissions_usd,
+                (float) $record->ads_usd,
+            );
+
+            $totals['commissions'] += (float) $record->commissions_usd;
+            $totals['approved'] += (float) $record->approved_usd;
+            $totals['paid_commissions'] += (float) $record->paid_commissions_usd;
+            $totals['ads'] += (float) $record->ads_usd;
+            $totals['payments'] += (float) $record->payments_usd;
+
+            $rows[] = [
+                $record->name,
+                Money::usd((float) $record->commissions_usd),
+                Money::usd((float) $record->approved_usd),
+                Money::usd((float) $record->ads_usd),
+                Money::usd((float) $record->payments_usd),
+                Money::usd((float) $record->commissions_usd - (float) $record->payments_usd),
+                Money::usd($this->estimatedProfit($record)),
+                Money::usd((float) $record->payments_usd - (float) $record->ads_usd),
+                $this->roiLabel($record),
+                $evaluation->getLabel(),
+            ];
+        }
+
+        $estimated = round($totals['approved'] + $totals['paid_commissions'] - $totals['ads'], 2);
+        $rows[] = [
+            'Tổng',
+            Money::usd($totals['commissions']),
+            Money::usd($totals['approved']),
+            Money::usd($totals['ads']),
+            Money::usd($totals['payments']),
+            Money::usd($totals['commissions'] - $totals['payments']),
+            Money::usd($estimated),
+            Money::usd($totals['payments'] - $totals['ads']),
+            $totals['ads'] > 0 ? number_format(($estimated / $totals['ads']) * 100, 1).'%' : '—',
+            '',
+        ];
+
+        return CsvDownload::stream('doanh-thu.csv', [
+            'Store',
+            'Hoa hồng ghi nhận',
+            'Hoa hồng đã duyệt',
+            'Chi phí Ads',
+            'Đã nhận',
+            'Còn phải nhận',
+            'LN tạm tính',
+            'LN thực tế',
+            'ROI',
+            'Đánh giá',
+        ], $rows);
+    }
+
+    private function roiLabel(Store $record): string
+    {
+        $ads = (float) $record->ads_usd;
+
+        if ($ads <= 0) {
+            return '—';
+        }
+
+        return number_format(($this->estimatedProfit($record) / $ads) * 100, 1).'%';
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -58,13 +147,14 @@ class ProfitLoss extends Page implements HasTable
                         'occurred_on',
                     )], 'amount_usd')
                     ->withSum(['commissions as approved_usd' => fn ($query) => $this->applyPeriodFilter(
-                        $query->whereIn('status', [
-                            CommissionStatus::Approved,
-                            CommissionStatus::Paid,
-                        ]),
+                        $query->where('status', CommissionStatus::Approved),
                         'occurred_on',
                     )], 'amount_usd')
-                    ->withSum(['payments as payments_usd' => fn ($query) => $this->applyPeriodFilter($query, 'paid_on')], 'amount_usd')
+                    ->withSum(['commissions as paid_commissions_usd' => fn ($query) => $this->applyPeriodFilter(
+                        $query->where('status', CommissionStatus::Paid),
+                        'occurred_on',
+                    )], 'amount_usd')
+                    ->withSum(['paymentPeriods as payments_usd' => fn ($query) => $this->applyAllocatedMonthFilter($query, 'payment_periods.period_month')], 'amount_usd')
                     ->withSum(['adCosts as ads_usd' => fn ($query) => $this->applyPeriodFilter($query->withoutDuplicateConnections(), 'period_date')], 'cost_usd')
             )
             ->columns([
@@ -88,10 +178,10 @@ class ProfitLoss extends Page implements HasTable
                     ->summarize($this->remainingSummary()),
                 TextColumn::make('estimated_profit')
                     ->label('LN tạm tính')
-                    ->state(fn (Store $record): float => (float) $record->approved_usd - (float) $record->ads_usd)
+                    ->state(fn (Store $record): float => $this->estimatedProfit($record))
                     ->formatStateUsing(Money::formatter())
-                    ->color(fn (Store $record): string => ((float) $record->approved_usd - (float) $record->ads_usd) >= 0 ? 'success' : 'danger')
-                    ->summarize($this->profitSummary('approved_usd')),
+                    ->color(fn (Store $record): string => $this->estimatedProfit($record) >= 0 ? 'success' : 'danger')
+                    ->summarize($this->estimatedProfitSummary()),
                 TextColumn::make('actual_profit')
                     ->label('LN thực tế')
                     ->state(fn (Store $record): float => (float) $record->payments_usd - (float) $record->ads_usd)
@@ -106,7 +196,7 @@ class ProfitLoss extends Page implements HasTable
                             return '—';
                         }
 
-                        $roi = (((float) $record->approved_usd - $ads) / $ads) * 100;
+                        $roi = (($this->estimatedProfit($record)) / $ads) * 100;
 
                         return number_format($roi, 1).'%';
                     }),
@@ -130,11 +220,27 @@ class ProfitLoss extends Page implements HasTable
             ->using(fn (QueryBuilder $query): float => round((float) $query->sum('commissions_usd') - (float) $query->sum('payments_usd'), 2));
     }
 
+    private function estimatedProfitSummary(): Summarizer
+    {
+        return Summarizer::make('total')
+            ->label('Tổng')
+            ->formatStateUsing(Money::formatter())
+            ->using(fn (QueryBuilder $query): float => round(
+                (float) $query->sum('approved_usd') + (float) $query->sum('paid_commissions_usd') - (float) $query->sum('ads_usd'),
+                2,
+            ));
+    }
+
     private function profitSummary(string $incomeColumn): Summarizer
     {
         return Summarizer::make('total')
             ->label('Tổng')
             ->formatStateUsing(Money::formatter())
             ->using(fn (QueryBuilder $query): float => round((float) $query->sum($incomeColumn) - (float) $query->sum('ads_usd'), 2));
+    }
+
+    private function estimatedProfit(Store $record): float
+    {
+        return round((float) $record->approved_usd + (float) $record->paid_commissions_usd - (float) $record->ads_usd, 2);
     }
 }

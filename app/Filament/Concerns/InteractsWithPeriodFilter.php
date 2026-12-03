@@ -59,6 +59,17 @@ trait InteractsWithPeriodFilter
             ->whereDate($dateColumn, '<=', $this->periodUntil());
     }
 
+    protected function applyAllocatedMonthFilter(Builder $query, string $monthColumn): Builder
+    {
+        if ($this->selectedPeriod === 'all') {
+            return $query;
+        }
+
+        return $query
+            ->whereDate($monthColumn, '>=', $this->periodFrom()->copy()->startOfMonth())
+            ->whereDate($monthColumn, '<=', $this->periodUntil());
+    }
+
     public function periodFrom(): Carbon
     {
         return match ($this->selectedPeriod) {

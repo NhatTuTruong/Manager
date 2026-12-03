@@ -7,23 +7,37 @@ use App\Models\Commission;
 use App\Models\Payment;
 use App\Services\CurrencyConverter;
 use Filament\Notifications\Notification;
+use Illuminate\Support\Carbon;
 
 class PaymentCommissionBalance
 {
     public static function remainingUsd(int $storeId, ?int $exceptPaymentId = null): float
     {
-        $commissions = (float) Commission::query()
-            ->where('store_id', $storeId)
-            ->where('status', '!=', CommissionStatus::Rejected)
-            ->sum('amount_usd');
-
         $payments = Payment::query()->where('store_id', $storeId);
 
         if ($exceptPaymentId !== null) {
             $payments->whereKeyNot($exceptPaymentId);
         }
 
-        return round($commissions - (float) $payments->sum('amount_usd'), 2);
+        return round(self::cumulativeUsd($storeId) - (float) $payments->sum('amount_usd'), 2);
+    }
+
+    public static function cumulativeUsd(int $storeId): float
+    {
+        return round((float) Commission::query()
+            ->where('store_id', $storeId)
+            ->where('status', '!=', CommissionStatus::Rejected)
+            ->sum('amount_usd'), 2);
+    }
+
+    public static function periodHeaderText(?int $storeId, ?int $exceptPaymentId = null): string
+    {
+        if ($storeId === null || $storeId < 1) {
+            return 'Chọn Store để xem hoa hồng lũy kế và còn phải nhận.';
+        }
+
+        return 'Hoa hồng lũy kế: '.Money::usd(self::cumulativeUsd($storeId))
+            .' · Tổng hoa hồng còn phải nhận: '.Money::usd(self::remainingUsd($storeId, $exceptPaymentId));
     }
 
     public static function exceeds(int $storeId, float $amount, string $currency = 'USD', ?int $exceptPaymentId = null): bool
@@ -31,6 +45,38 @@ class PaymentCommissionBalance
         $usd = app(CurrencyConverter::class)->toUsd($amount, $currency);
 
         return $usd > self::remainingUsd($storeId, $exceptPaymentId);
+    }
+
+    public static function approvedUsdForMonth(int $storeId, mixed $month): float
+    {
+        if ($storeId < 1 || blank($month)) {
+            return 0.0;
+        }
+
+        $start = Carbon::parse((string) $month)->startOfMonth();
+        $end = $start->copy()->endOfMonth();
+
+        return round((float) Commission::query()
+            ->where('store_id', $storeId)
+            ->where('status', CommissionStatus::Approved)
+            ->whereDate('occurred_on', '>=', $start)
+            ->whereDate('occurred_on', '<=', $end)
+            ->sum('amount_usd'), 2);
+    }
+
+    public static function monthHelperText(?int $storeId, mixed $month): ?string
+    {
+        if ($storeId === null || $storeId < 1) {
+            return 'Chọn Store để xem hoa hồng đã duyệt của tháng.';
+        }
+
+        if (blank($month)) {
+            return 'Chọn tháng để xem hoa hồng đã duyệt.';
+        }
+
+        $start = Carbon::parse((string) $month)->startOfMonth();
+
+        return 'Hoa hồng đã duyệt tháng '.$start->format('m/Y').': '.Money::usd(self::approvedUsdForMonth($storeId, $month));
     }
 
     public static function helperText(?int $storeId, mixed $amount, ?string $currency, ?int $exceptPaymentId = null): ?string
@@ -60,6 +106,10 @@ class PaymentCommissionBalance
     {
         $storeId ??= (int) ($data['store_id'] ?? 0);
         $amount = $data['amount'] ?? null;
+
+        if (($amount === null || $amount === '') && isset($data['periods']) && is_array($data['periods'])) {
+            $amount = collect($data['periods'])->sum(fn (mixed $row): float => (float) (is_array($row) ? ($row['amount'] ?? 0) : 0));
+        }
 
         if ($storeId < 1 || $amount === null || $amount === '') {
             return;

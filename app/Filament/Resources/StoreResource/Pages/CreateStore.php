@@ -10,6 +10,13 @@ class CreateStore extends CreateRecord
 {
     protected static string $resource = StoreResource::class;
 
+    public function mount(): void
+    {
+        abort_unless(StoreResource::canCreate(), 403);
+
+        parent::mount();
+    }
+
     protected function afterCreate(): void
     {
         StoreAssignment::assignToCurrentUser($this->record);

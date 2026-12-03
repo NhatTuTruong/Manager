@@ -6,7 +6,7 @@ use App\Enums\CommissionStatus;
 use App\Models\AdCost;
 use App\Models\AppSetting;
 use App\Models\Commission;
-use App\Models\Payment;
+use App\Models\PaymentPeriod;
 use App\Models\Store;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
@@ -42,18 +42,18 @@ class StoreMetricsService
     public function forStore(Store $store, ?Carbon $from = null, ?Carbon $to = null): array
     {
         $commissionQuery = $store->commissions();
-        $paymentQuery = $store->payments();
+        $paymentQuery = $store->paymentPeriods();
         $adQuery = $store->adCosts()->withoutDuplicateConnections();
 
         if ($from) {
             $commissionQuery->whereDate('occurred_on', '>=', $from);
-            $paymentQuery->whereDate('paid_on', '>=', $from);
+            $paymentQuery->whereDate('period_month', '>=', $from->copy()->startOfMonth());
             $adQuery->whereDate('period_date', '>=', $from);
         }
 
         if ($to) {
             $commissionQuery->whereDate('occurred_on', '<=', $to);
-            $paymentQuery->whereDate('paid_on', '<=', $to);
+            $paymentQuery->whereDate('period_month', '<=', $to);
             $adQuery->whereDate('period_date', '<=', $to);
         }
 
@@ -73,7 +73,7 @@ class StoreMetricsService
             ->where('status', CommissionStatus::Paid)
             ->sum('amount_usd');
 
-        $payments = (clone $paymentQuery)->sum('amount_usd');
+        $payments = (clone $paymentQuery)->sum('payment_periods.amount_usd');
         $ads = (float) (clone $adQuery)->sum('cost_usd');
         $clicks = (int) (clone $adQuery)->sum('clicks');
         $impressions = (int) (clone $adQuery)->sum('impressions');
@@ -151,10 +151,10 @@ class StoreMetricsService
             ->groupBy('period_month')
             ->pluck('total', 'period_month');
 
-        $payments = Payment::query()
-            ->where('paid_on', '>=', $start)
-            ->get(['paid_on', 'amount_usd'])
-            ->groupBy(fn (Payment $payment) => $payment->paid_on->format('Y-m'))
+        $payments = PaymentPeriod::query()
+            ->whereDate('period_month', '>=', $start)
+            ->get(['period_month', 'amount_usd'])
+            ->groupBy(fn (PaymentPeriod $period) => $period->period_month->format('Y-m'))
             ->map(fn ($rows) => (float) $rows->sum('amount_usd'));
 
         foreach ($keys as $month => $row) {
@@ -240,12 +240,12 @@ class StoreMetricsService
     public function dashboardTotals(?Carbon $from = null, ?Carbon $until = null): array
     {
         $commissionsQuery = Commission::query()->where('status', '!=', CommissionStatus::Rejected);
-        $paymentsQuery = Payment::query();
+        $paymentsQuery = PaymentPeriod::query();
         $adsQuery = AdCost::query()->withoutDuplicateConnections();
 
         if ($from && $until) {
             $commissionsQuery->whereDate('occurred_on', '>=', $from)->whereDate('occurred_on', '<=', $until);
-            $paymentsQuery->whereDate('paid_on', '>=', $from)->whereDate('paid_on', '<=', $until);
+            $paymentsQuery->overlappingRange($from, $until);
             $adsQuery->whereDate('period_date', '>=', $from)->whereDate('period_date', '<=', $until);
         }
 

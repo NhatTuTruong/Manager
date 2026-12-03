@@ -16,11 +16,43 @@ class EditPayment extends EditRecord
         return [DeleteAction::make()->visible(fn (): bool => PaymentResource::canDelete($this->getRecord()))];
     }
 
+    /**
+     * @var list<array<string, mixed>>
+     */
+    private array $periodRows = [];
+
     protected function afterValidate(): void
     {
         PaymentCommissionBalance::notifyIfExceeded(
             $this->form->getState(),
             $this->getRecord()->getKey(),
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $data['periods'] = PaymentResource::periodFormState($this->getRecord());
+
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        [$data, $this->periodRows] = PaymentResource::splitPeriodFormData($data);
+
+        return $data;
+    }
+
+    protected function afterSave(): void
+    {
+        $this->getRecord()->syncPeriods($this->periodRows);
     }
 }

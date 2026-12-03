@@ -12,8 +12,11 @@ use App\Filament\Concerns\RestrictsDataManagement;
 use App\Filament\Pages\GmailConnection;
 use App\Filament\Resources\StoreResource\Pages;
 use App\Filament\Resources\StoreResource\RelationManagers;
+use App\Models\AppSetting;
 use App\Models\Currency;
+use App\Models\EmailTemplate;
 use App\Models\Store;
+use App\Models\User;
 use App\Services\PaymentReminderService;
 use App\Services\StoreMetricsService;
 use App\Support\Money;
@@ -24,6 +27,7 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
@@ -35,7 +39,9 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
@@ -181,11 +187,32 @@ class StoreResource extends Resource
             'reminders' => Section::make('Nhắc thanh toán')
                 ->columns(2)
                 ->schema([
+                    Text::make(PaymentReminderService::AUTOMATIC_REMINDERS_PAUSED_MESSAGE)
+                        ->visible(fn (?Store $record): bool => $record instanceof Store
+                            && app(PaymentReminderService::class)->shouldPauseAutomaticReminders($record))
+                        ->columnSpanFull(),
                     Toggle::make('auto_reminder_enabled')
                         ->label('Tự động gửi email nhắc')
+                        ->helperText('Gửi đúng ngày nhắc mỗi tháng. Không dựa vào Ngày thanh toán dự kiến hay Ngày thanh toán gần nhất.')
                         ->columnSpanFull(),
-                    TextInput::make('reminder_day_1')->label('Ngày nhắc lần 1')->numeric()->minValue(1)->maxValue(31)->helperText('Ví dụ: 15'),
-                    TextInput::make('reminder_day_2')->label('Ngày nhắc lần 2')->numeric()->minValue(1)->maxValue(31)->helperText('Ví dụ: 30'),
+                    TextInput::make('reminder_day_1')
+                        ->label('Ngày nhắc lần 1')
+                        ->numeric()
+                        ->minValue(1)
+                        ->maxValue(31)
+                        ->helperText('Ngày trong tháng (1–31). Ví dụ: 5'),
+                    TextInput::make('reminder_day_2')
+                        ->label('Ngày nhắc lần 2')
+                        ->numeric()
+                        ->minValue(1)
+                        ->maxValue(31)
+                        ->helperText('Ví dụ: 15'),
+                    TextInput::make('reminder_day_3')
+                        ->label('Ngày nhắc lần 3')
+                        ->numeric()
+                        ->minValue(1)
+                        ->maxValue(31)
+                        ->helperText('Ví dụ: 25'),
                 ]),
             'notes' => Section::make('Ghi chú')
                 ->schema([
@@ -256,10 +283,19 @@ class StoreResource extends Resource
         return Action::make('remind')
             ->label('Nhắc thanh toán')
             ->icon(Heroicon::OutlinedEnvelope)
+            ->requiresConfirmation(fn (Store $record): bool => app(PaymentReminderService::class)->shouldPauseAutomaticReminders($record))
+            ->modalHeading('Nhắc thanh toán')
+            ->modalDescription(fn (Store $record): ?string => app(PaymentReminderService::class)->shouldPauseAutomaticReminders($record)
+                ? PaymentReminderService::AUTOMATIC_REMINDERS_PAUSED_MESSAGE.' Bạn vẫn có thể gửi thủ công.'
+                : null)
+            ->modalSubmitActionLabel(fn (Store $record): string => app(PaymentReminderService::class)->shouldPauseAutomaticReminders($record)
+                ? 'Vẫn gửi'
+                : 'Gửi')
             ->fillForm(function (Store $record): array {
                 $draft = app(PaymentReminderService::class)->draft($record);
 
                 return [
+                    'email_template_id' => $draft['template']?->id,
                     'to' => $draft['to'],
                     'subject' => $draft['subject'],
                     'body' => $draft['body'],
@@ -269,6 +305,19 @@ class StoreResource extends Resource
             })
             ->schema([
                 TextInput::make('unpaid')->disabled()->label('Hoa hồng chưa thanh toán'),
+                Select::make('email_template_id')
+                    ->label('Mẫu email')
+                    ->options(fn (): array => app(PaymentReminderService::class)->templateOptions())
+                    ->searchable()
+                    ->preload()
+                    ->live()
+                    ->afterStateUpdated(function (mixed $state, Set $set, Store $record): void {
+                        $template = filled($state) ? EmailTemplate::query()->find($state) : null;
+                        $draft = app(PaymentReminderService::class)->draft($record, $template);
+
+                        $set('subject', $draft['subject']);
+                        $set('body', $draft['body']);
+                    }),
                 TagsInput::make('to')
                     ->label('Gửi tới')
                     ->placeholder('email@brand.com')
@@ -307,6 +356,9 @@ class StoreResource extends Resource
                         $data['to'],
                         $data['subject'],
                         $data['body'],
+                        filled($data['email_template_id'] ?? null)
+                            ? EmailTemplate::query()->find($data['email_template_id'])
+                            : null,
                         trigger: $scheduledFor ? EmailTrigger::Schedule : EmailTrigger::Manual,
                         scheduledFor: $scheduledFor,
                     );
@@ -344,6 +396,17 @@ class StoreResource extends Resource
             RelationManagers\AdCostsRelationManager::class,
             RelationManagers\EmailLogsRelationManager::class,
         ];
+    }
+
+    public static function canCreate(): bool
+    {
+        $user = Filament::auth()->user();
+
+        if (! $user instanceof User || ! $user->canManageData()) {
+            return false;
+        }
+
+        return $user->isAdmin() || AppSetting::employeesCanCreateStores();
     }
 
     public static function getPages(): array

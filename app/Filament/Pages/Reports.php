@@ -3,14 +3,19 @@
 namespace App\Filament\Pages;
 
 use App\Enums\NavGroup;
+use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Services\StoreMetricsService;
+use App\Support\CsvDownload;
+use App\Support\Money;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class Reports extends Page
 {
-    use \App\Filament\Concerns\ChecksSidebarPermission;
+    use ChecksSidebarPermission;
 
     protected static ?string $permissionKey = 'reports';
 
@@ -26,17 +31,102 @@ class Reports extends Page
 
     protected string $view = 'filament.pages.reports';
 
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('export')
+                ->label('Xuất CSV')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->action(fn () => $this->downloadCsv()),
+        ];
+    }
+
+    private function downloadCsv(): StreamedResponse
+    {
+        $data = $this->getViewData();
+        $totals = $data['totals'];
+
+        return CsvDownload::streamSections('bao-cao.csv', [
+            [
+                'title' => 'Tổng quan',
+                'headers' => ['Tổng hoa hồng', 'Đã thanh toán', 'Chưa thanh toán', 'Chi phí Ads'],
+                'rows' => [[
+                    Money::usd($totals['commissions']),
+                    Money::usd($totals['paid']),
+                    Money::usd($totals['unpaid']),
+                    Money::usd($totals['ads']),
+                ]],
+            ],
+            [
+                'title' => 'Theo tháng',
+                'headers' => ['Tháng', 'Hoa hồng', 'Chi phí Ads', 'Đã nhận', 'LN tạm tính'],
+                'rows' => collect($data['monthly'])->map(fn (array $row, string $month): array => [
+                    $month,
+                    Money::usd($row['commissions']),
+                    Money::usd($row['ads']),
+                    Money::usd($row['payments']),
+                    Money::usd($row['profit']),
+                ])->values()->push([
+                    'Tổng',
+                    Money::usd($data['monthlyTotals']['commissions']),
+                    Money::usd($data['monthlyTotals']['ads']),
+                    Money::usd($data['monthlyTotals']['payments']),
+                    Money::usd($data['monthlyTotals']['profit']),
+                ])->all(),
+            ],
+            [
+                'title' => 'Chi tiết theo Store',
+                'headers' => ['Store', 'Hoa hồng', 'Đã nhận', 'Còn lại', 'Chi phí Ads', 'LN tạm tính', 'ROI'],
+                'rows' => collect($data['stores'])->map(fn (array $row): array => [
+                    $row['store']->name,
+                    Money::usd($row['commissions_usd']),
+                    Money::usd($row['payments_usd']),
+                    Money::usd($row['unpaid_usd']),
+                    Money::usd($row['ads_usd']),
+                    Money::usd($row['estimated_profit']),
+                    $row['estimated_roi'] === null ? '—' : $row['estimated_roi'].'%',
+                ])->push([
+                    'Tổng',
+                    Money::usd($data['storeTotals']['commissions_usd']),
+                    Money::usd($data['storeTotals']['payments_usd']),
+                    Money::usd($data['storeTotals']['unpaid_usd']),
+                    Money::usd($data['storeTotals']['ads_usd']),
+                    Money::usd($data['storeTotals']['estimated_profit']),
+                    $data['storeTotals']['estimated_roi'] === null ? '—' : $data['storeTotals']['estimated_roi'].'%',
+                ])->all(),
+            ],
+        ]);
+    }
+
     /**
      * @return array<string, mixed>
      */
     protected function getViewData(): array
     {
         $metrics = app(StoreMetricsService::class);
+        $monthly = $metrics->monthlyTrend(8);
+        $stores = $metrics->forAllStores()->sortByDesc('estimated_profit')->values();
+        $storeAds = (float) $stores->sum('ads_usd');
+        $storeProfit = (float) $stores->sum('estimated_profit');
 
         return [
             'totals' => $metrics->dashboardTotals(),
-            'monthly' => $metrics->monthlyTrend(8),
-            'stores' => $metrics->forAllStores()->sortByDesc('estimated_profit')->values(),
+            'monthly' => $monthly,
+            'monthlyTotals' => [
+                'commissions' => round((float) collect($monthly)->sum('commissions'), 2),
+                'ads' => round((float) collect($monthly)->sum('ads'), 2),
+                'payments' => round((float) collect($monthly)->sum('payments'), 2),
+                'profit' => round((float) collect($monthly)->sum('profit'), 2),
+            ],
+            'stores' => $stores,
+            'storeTotals' => [
+                'commissions_usd' => round((float) $stores->sum('commissions_usd'), 2),
+                'payments_usd' => round((float) $stores->sum('payments_usd'), 2),
+                'unpaid_usd' => round((float) $stores->sum('unpaid_usd'), 2),
+                'ads_usd' => round($storeAds, 2),
+                'estimated_profit' => round($storeProfit, 2),
+                'estimated_roi' => $storeAds > 0 ? round(($storeProfit / $storeAds) * 100, 2) : null,
+            ],
         ];
     }
 }

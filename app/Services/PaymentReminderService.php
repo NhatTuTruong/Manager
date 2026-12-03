@@ -5,18 +5,25 @@ namespace App\Services;
 use App\Enums\EmailLogStatus;
 use App\Enums\EmailProvider;
 use App\Enums\EmailTrigger;
+use App\Enums\EmploymentStatus;
+use App\Enums\UserPermission;
+use App\Enums\UserRole;
 use App\Models\EmailLog;
 use App\Models\EmailTemplate;
 use App\Models\GmailAccount;
 use App\Models\Store;
+use App\Models\User;
 use App\Support\Tenancy;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 use RuntimeException;
 use Throwable;
 
 class PaymentReminderService
 {
     public const MISSING_CONNECTION_MESSAGE = 'Chưa kết nối Gmail. Hãy vào menu Kết nối Gmail, thêm hộp thư và mật khẩu ứng dụng rồi thử gửi lại.';
+
+    public const AUTOMATIC_REMINDERS_PAUSED_MESSAGE = 'Tính năng gửi mail tự động đang tạm dừng.';
 
     public function __construct(
         private StoreMetricsService $metrics,
@@ -25,8 +32,16 @@ class PaymentReminderService
 
     public function connectedAccount(?int $userId): ?GmailAccount
     {
-        // Workspace chung: ưu tiên Gmail của người đang gửi, thiếu thì dùng của chủ bản ghi.
-        return Tenancy::runAs($userId ?? Tenancy::id(), fn (): ?GmailAccount => GmailAccount::defaultActive());
+        return $this->sendableAccounts($userId)->first();
+    }
+
+    /** @return Collection<int, GmailAccount> */
+    public function sendableAccounts(?int $userId): Collection
+    {
+        return Tenancy::runAs(
+            $userId ?? Tenancy::id(),
+            fn (): Collection => GmailAccount::sendable(),
+        );
     }
 
     public function requireConnectedAccount(?int $userId): GmailAccount
@@ -43,34 +58,65 @@ class PaymentReminderService
     /**
      * @return array{to: list<string>, subject: string, body: string, template: ?EmailTemplate}
      */
-    public function draft(Store $store): array
+    public function draft(Store $store, ?EmailTemplate $template = null): array
     {
-        $template = EmailTemplate::query()
-            ->where('type', 'payment_reminder')
-            ->where('is_default', true)
-            ->first()
-            ?? EmailTemplate::query()->where('type', 'payment_reminder')->first();
-
+        $template ??= $this->defaultTemplate();
         $metrics = $this->metrics->forStore($store);
         $to = $this->recipientsFor($store);
-
-        $replacements = [
-            '{{store_name}}' => $store->name,
-            '{{unpaid_amount}}' => '$'.number_format($metrics['unpaid_usd'], 2),
-            '{{total_commission}}' => '$'.number_format($metrics['commissions_usd'], 2),
-            '{{paid_amount}}' => '$'.number_format($metrics['payments_usd'], 2),
-            '{{next_payment_date}}' => optional($store->next_payment_date)?->format('d/m/Y') ?? 'N/A',
-            '{{payment_term_days}}' => (string) ($store->payment_term_days ?? 30),
-        ];
-
-        $subject = strtr($template?->subject ?? 'Payment reminder — {{store_name}}', $replacements);
-        $body = strtr($template?->body ?? $this->fallbackBody(), $replacements);
+        $replacements = $this->replacements($store, $metrics);
 
         return [
             'to' => $to,
-            'subject' => $subject,
-            'body' => $body,
+            'subject' => strtr($template?->subject ?? 'Payment reminder — {{store_name}}', $replacements),
+            'body' => strtr($template?->body ?? $this->fallbackBody(), $replacements),
             'template' => $template,
+        ];
+    }
+
+    public function defaultTemplate(): ?EmailTemplate
+    {
+        return EmailTemplate::query()
+            ->where('is_default', true)
+            ->orderByRaw("type = 'payment_reminder' desc")
+            ->orderBy('name')
+            ->first()
+            ?? EmailTemplate::query()->where('type', 'payment_reminder')->orderBy('name')->first()
+            ?? EmailTemplate::query()->orderBy('name')->first();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function templateOptions(): array
+    {
+        return EmailTemplate::query()
+            ->orderByDesc('is_default')
+            ->orderByRaw("type = 'payment_reminder' desc")
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(fn (EmailTemplate $template): array => [
+                $template->id => $template->name.($template->is_default ? ' (Mặc định)' : ''),
+            ])
+            ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $metrics
+     * @return array<string, string>
+     */
+    public function replacements(Store $store, ?array $metrics = null): array
+    {
+        $metrics ??= $this->metrics->forStore($store);
+
+        return [
+            '{{store_name}}' => $store->name,
+            '{{unpaid_amount}}' => '$'.number_format((float) $metrics['unpaid_usd'], 2),
+            '{{total_commission}}' => '$'.number_format((float) $metrics['commissions_usd'], 2),
+            '{{paid_amount}}' => '$'.number_format((float) $metrics['payments_usd'], 2),
+            '{{next_payment_date}}' => optional($store->next_payment_date)?->format('d/m/Y') ?? 'N/A',
+            '{{payment_term_days}}' => (string) ($store->payment_term_days ?? 30),
+            '{{email_account}}' => filled($store->login_email) ? (string) $store->login_email : 'N/A',
+            '{{name_account}}' => filled($store->login_username) ? (string) $store->login_username : 'N/A',
         ];
     }
 
@@ -110,6 +156,42 @@ class PaymentReminderService
         return array_values($normalized);
     }
 
+    public function automaticMailboxUser(Store $store): ?User
+    {
+        $creator = $store->user_id !== null
+            ? User::query()->whereKey($store->user_id)->first()
+            : null;
+
+        if ($creator instanceof User && $this->canSendAutomaticReminders($creator, $store) && $this->connectedAccount($creator->id) !== null) {
+            return $creator;
+        }
+
+        return $this->adminWithMailbox();
+    }
+
+    public function outstandingBalanceUsd(Store $store): float
+    {
+        return round((float) $this->metrics->forStore($store)['unpaid_usd'], 2);
+    }
+
+    public function shouldPauseAutomaticReminders(Store $store): bool
+    {
+        return $this->outstandingBalanceUsd($store) <= 0;
+    }
+
+    public function canSendAutomaticReminders(User $user, Store $store): bool
+    {
+        if ($user->employment_status === EmploymentStatus::Resigned) {
+            return false;
+        }
+
+        if (! $this->userCanAccessStore($user, $store)) {
+            return false;
+        }
+
+        return $this->userCanManageMail($user);
+    }
+
     public function send(
         Store $store,
         string|array $to,
@@ -119,6 +201,7 @@ class PaymentReminderService
         EmailTrigger $trigger = EmailTrigger::Manual,
         ?CarbonInterface $scheduledFor = null,
         ?EmailLog $existing = null,
+        ?int $mailboxUserId = null,
     ): EmailLog {
         $recipients = self::normalizeRecipients(is_array($to) ? $to : [$to]);
 
@@ -126,7 +209,9 @@ class PaymentReminderService
             throw new RuntimeException('Thiếu email người nhận.');
         }
 
-        $this->requireConnectedAccount(Tenancy::id() ?? $store->user_id);
+        $mailboxUserId ??= $this->resolveMailboxUserId($store, $trigger);
+
+        $this->requireConnectedAccount($mailboxUserId);
 
         $log = $existing ?? EmailLog::query()->create([
             'store_id' => $store->id,
@@ -149,43 +234,56 @@ class PaymentReminderService
             return $log;
         }
 
-        return $this->deliver($log);
+        return $this->deliver($log, $mailboxUserId);
     }
 
-    public function deliver(EmailLog $log): EmailLog
+    public function deliver(EmailLog $log, ?int $mailboxUserId = null): EmailLog
     {
         $log->increment('attempt_count');
 
-        try {
-            $account = $this->requireConnectedAccount($log->user_id ?? Tenancy::id());
+        $accounts = $this->sendableAccounts($mailboxUserId ?? $log->user_id ?? Tenancy::id());
 
-            $messageId = $this->gmail->send(
-                $account,
-                self::normalizeRecipients([$log->to_email]),
-                $log->subject,
-                $log->body,
-            );
-            $log->update([
-                'gmail_account_id' => $account->id,
-                'from_email' => $account->email,
-                'provider' => EmailProvider::Gmail,
-                'gmail_message_id' => $messageId,
-                'status' => EmailLogStatus::Sent,
-                'sent_at' => now(),
-                'error_message' => null,
-            ]);
-
-            return $log->fresh();
-        } catch (Throwable $exception) {
+        if ($accounts->isEmpty()) {
             $log->update([
                 'status' => EmailLogStatus::Failed,
-                'error_message' => $exception->getMessage(),
+                'error_message' => self::MISSING_CONNECTION_MESSAGE,
             ]);
 
-            throw $exception;
+            throw new RuntimeException(self::MISSING_CONNECTION_MESSAGE);
         }
 
-        return $log->fresh();
+        $lastException = null;
+
+        foreach ($accounts as $account) {
+            try {
+                $messageId = $this->gmail->send(
+                    $account,
+                    self::normalizeRecipients([$log->to_email]),
+                    $log->subject,
+                    $log->body,
+                );
+                $log->update([
+                    'gmail_account_id' => $account->id,
+                    'from_email' => $account->email,
+                    'provider' => EmailProvider::Gmail,
+                    'gmail_message_id' => $messageId,
+                    'status' => EmailLogStatus::Sent,
+                    'sent_at' => now(),
+                    'error_message' => null,
+                ]);
+
+                return $log->fresh();
+            } catch (Throwable $exception) {
+                $lastException = $exception;
+            }
+        }
+
+        $log->update([
+            'status' => EmailLogStatus::Failed,
+            'error_message' => $lastException?->getMessage(),
+        ]);
+
+        throw $lastException ?? new RuntimeException(self::MISSING_CONNECTION_MESSAGE);
     }
 
     public function processDueScheduled(): int
@@ -216,6 +314,51 @@ class PaymentReminderService
             ->where('status', EmailLogStatus::Sent)
             ->whereDate('sent_at', today())
             ->exists();
+    }
+
+    private function resolveMailboxUserId(Store $store, EmailTrigger $trigger): ?int
+    {
+        if ($trigger === EmailTrigger::Schedule && Tenancy::id() === null) {
+            return $this->automaticMailboxUser($store)?->getKey() ?? $store->user_id;
+        }
+
+        return Tenancy::id() ?? $store->user_id;
+    }
+
+    private function userCanAccessStore(User $user, Store $store): bool
+    {
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        $assigned = Tenancy::assignedStoreIds((int) $user->getKey()) ?? [];
+
+        return in_array((int) $store->getKey(), $assigned, true);
+    }
+
+    private function userCanManageMail(User $user): bool
+    {
+        return $user->canAccessPermission(UserPermission::GmailConnection->value);
+    }
+
+    private function adminWithMailbox(): ?User
+    {
+        $admins = User::query()
+            ->where('role', UserRole::Admin)
+            ->where(function ($query): void {
+                $query->where('employment_status', EmploymentStatus::Working)
+                    ->orWhereNull('employment_status');
+            })
+            ->orderBy('id')
+            ->get();
+
+        foreach ($admins as $admin) {
+            if ($this->connectedAccount($admin->id) !== null) {
+                return $admin;
+            }
+        }
+
+        return $admins->first();
     }
 
     private function fallbackBody(): string

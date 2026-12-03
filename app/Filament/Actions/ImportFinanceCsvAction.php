@@ -20,7 +20,7 @@ class ImportFinanceCsvAction
         return self::make(
             name: 'importCommissionsCsv',
             label: 'Nhập CSV',
-            hint: 'Cột: Store, Ngày phát sinh (dd/mm/yyyy), Số tiền, Tiền tệ, Trạng thái, Mã đơn, Ghi chú. Tên Store phải trùng Store đã có. Nhận CSV hoặc Excel (.xlsx).',
+            hint: 'Cột: Store, Ngày phát sinh (ngày/tháng/năm), Số tiền, Tiền tệ, Trạng thái (Chờ duyệt, Đã duyệt, Đang xử lý, Bị từ chối — không dùng Đã thanh toán), Mã đơn, Ghi chú. Tên Store phải trùng Store đã có. Nhận CSV hoặc Excel (.xlsx).',
             sampleUrl: route('samples.commissions'),
             importer: fn (mixed $file): array => app(CommissionCsvService::class)->importUploaded($file),
             noun: 'hoa hồng',

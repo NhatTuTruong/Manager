@@ -43,9 +43,14 @@ class SendPaymentRemindersCommand extends Command
             ->where('auto_reminder_enabled', true)
             ->where(function ($query) use ($today): void {
                 $query->where('reminder_day_1', $today)
-                    ->orWhere('reminder_day_2', $today);
+                    ->orWhere('reminder_day_2', $today)
+                    ->orWhere('reminder_day_3', $today);
             })
             ->each(function (Store $store) use ($reminders, &$sent): void {
+                if ($reminders->shouldPauseAutomaticReminders($store)) {
+                    return;
+                }
+
                 if ($reminders->alreadySentToday($store)) {
                     return;
                 }
@@ -64,6 +69,7 @@ class SendPaymentRemindersCommand extends Command
                         $draft['body'],
                         $draft['template'],
                         EmailTrigger::Schedule,
+                        mailboxUserId: $reminders->automaticMailboxUser($store)?->getKey(),
                     );
                     $sent++;
                 } catch (Throwable $exception) {

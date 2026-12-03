@@ -7,6 +7,8 @@ use App\Models\Concerns\BelongsToOwner;
 use App\Services\CurrencyConverter;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 class Payment extends Model
 {
@@ -44,6 +46,12 @@ class Payment extends Model
         });
 
         static::saved(function (Payment $payment): void {
+            if ($payment->periods()->doesntExist()) {
+                $payment->syncPeriods([]);
+            } else {
+                $payment->refreshPeriodUsd();
+            }
+
             $store = $payment->store;
             if (! $store) {
                 return;
@@ -59,5 +67,87 @@ class Payment extends Model
     public function store(): BelongsTo
     {
         return $this->belongsTo(Store::class);
+    }
+
+    public function periods(): HasMany
+    {
+        return $this->hasMany(PaymentPeriod::class)->orderBy('period_month');
+    }
+
+    /**
+     * @param  list<array{period_month?: mixed, amount?: mixed}>  $rows
+     */
+    public function syncPeriods(array $rows): void
+    {
+        $normalized = collect($rows)
+            ->map(function (array $row): ?array {
+                if (blank($row['period_month'] ?? null)) {
+                    return null;
+                }
+
+                return [
+                    'period_month' => Carbon::parse($row['period_month'])->startOfMonth()->toDateString(),
+                    'amount' => $row['amount'] ?? null,
+                ];
+            })
+            ->filter()
+            ->unique('period_month')
+            ->values();
+
+        if ($normalized->isEmpty()) {
+            $normalized = collect([[
+                'period_month' => ($this->paid_on ?? now())->copy()->startOfMonth()->toDateString(),
+                'amount' => $this->amount,
+            ]]);
+        }
+
+        $assigned = $normalized
+            ->reject(fn (array $row): bool => $row['amount'] === null || $row['amount'] === '')
+            ->sum(fn (array $row): float => (float) $row['amount']);
+        $leftover = round((float) $this->amount - $assigned, 2);
+        $emptyFilled = false;
+
+        $normalized = $normalized
+            ->map(function (array $row) use ($leftover, &$emptyFilled): array {
+                if ($row['amount'] !== null && $row['amount'] !== '') {
+                    return $row;
+                }
+
+                $row['amount'] = $emptyFilled ? 0 : max($leftover, 0);
+                $emptyFilled = true;
+
+                return $row;
+            })
+            ->filter(fn (array $row): bool => (float) $row['amount'] > 0)
+            ->values();
+
+        if ($normalized->isEmpty()) {
+            $normalized = collect([[
+                'period_month' => ($this->paid_on ?? now())->copy()->startOfMonth()->toDateString(),
+                'amount' => $this->amount,
+            ]]);
+        }
+
+        $keepIds = [];
+
+        foreach ($normalized as $row) {
+            $month = $row['period_month'];
+            $period = $this->periods()->whereDate('period_month', $month)->first()
+                ?? $this->periods()->make(['period_month' => $month]);
+            $period->amount = $row['amount'];
+            $period->save();
+            $keepIds[] = $period->getKey();
+        }
+
+        $this->periods()->whereNotIn('id', $keepIds)->delete();
+    }
+
+    public function refreshPeriodUsd(): void
+    {
+        $this->periods()->get()->each(function (PaymentPeriod $period): void {
+            $period->amount_usd = app(CurrencyConverter::class)
+                ->toUsd((float) $period->amount, $this->currency ?? 'USD');
+            $period->saveQuietly();
+        });
     }
 }

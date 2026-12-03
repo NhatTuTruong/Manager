@@ -84,7 +84,8 @@ class AppServiceProvider extends ServiceProvider
         Table::configureUsing(function (Table $table): void {
             $table
                 ->paginationPageOptions([10, 25, 50, 100])
-                ->defaultPaginationPageOption(50);
+                ->defaultPaginationPageOption(50)
+                ->deferFilters(false);
 
             $table->modifyUngroupedRecordActionsUsing(function (Action $action): void {
                 $action->iconButton()->tooltip(fn (Action $action) => $action->getLabel());

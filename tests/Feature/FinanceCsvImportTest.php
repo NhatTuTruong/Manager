@@ -65,6 +65,37 @@ CSV);
         $this->assertSame(CommissionStatus::Approved, $updated->status);
     }
 
+    public function test_commission_csv_matches_store_name_case_and_spacing(): void
+    {
+        Store::query()->create(['name' => 'Ododos']);
+
+        $path = $this->tempCsv("Store,Ngày phát sinh,Số tiền,Trạng thái\n  ododos ,03/12/2026,20,Đã duyệt\n");
+        $stats = app(CommissionCsvService::class)->importFromPath($path);
+
+        $this->assertSame(1, $stats['imported']);
+        $this->assertSame([], $stats['errors']);
+        $this->assertTrue(Commission::query()->where('store_id', Store::query()->where('name', 'Ododos')->value('id'))->exists());
+        $ododos = Store::query()->where('name', 'Ododos')->firstOrFail();
+        $this->assertSame('2026-12-03', $ododos->last_order_at?->toDateString());
+        $this->assertSame('2026-12-03', $ododos->first_order_at?->toDateString());
+    }
+
+    public function test_commission_csv_rejects_invalid_status_and_paid(): void
+    {
+        $path = $this->tempCsv(<<<'CSV'
+Store,Ngày phát sinh,Số tiền,Tiền tệ,Trạng thái
+NIIMBOT,03/12/2026,10,USD,Đã thanh toán
+NIIMBOT,03/12/2026,10,USD,Sai trạng thái
+CSV);
+
+        $stats = app(CommissionCsvService::class)->importFromPath($path);
+
+        $this->assertSame(0, $stats['imported']);
+        $this->assertSame(2, $stats['skipped']);
+        $this->assertSame('Không thể nhập hoa hồng với trạng thái Đã thanh toán.', $stats['errors'][0]['message']);
+        $this->assertStringContainsString('không hợp lệ', $stats['errors'][1]['message']);
+    }
+
     public function test_commission_vietnamese_headers_are_accepted(): void
     {
         $path = $this->tempCsv("Tên Store,Ngày phát sinh,Số tiền,Trạng thái,Mã đơn\nNIIMBOT,01/11/2026,15,đã duyệt,NIIMBOT-VN-001\n");
@@ -199,6 +230,9 @@ CSV);
         $this->assertStringContainsString('Số tiền', $commissionCsv);
         $this->assertStringContainsString('Mã đơn', $commissionCsv);
         $this->assertStringContainsString('Số lượng đơn', $commissionCsv);
+        $this->assertStringContainsString('Store Demo', $commissionCsv);
+        $this->assertStringContainsString('Đã duyệt', $commissionCsv);
+        $this->assertStringNotContainsString('Đã thanh toán', $commissionCsv);
         $this->assertMatchesRegularExpression('/\d{2}\/\d{2}\/\d{4}/', $commissionCsv);
 
         $payments = $this->get('/samples/thanh-toan.csv');

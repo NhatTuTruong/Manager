@@ -7,21 +7,28 @@ use App\Enums\NavGroup;
 use App\Filament\Concerns\RestrictsDataManagement;
 use App\Filament\Resources\CommissionResource\Pages;
 use App\Models\Commission;
+use App\Models\Currency;
 use App\Support\DisplayCurrency;
 use App\Support\Money;
 use BackedEnum;
+use Closure;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Field;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Summarizers\Sum;
@@ -55,11 +62,14 @@ class CommissionResource extends Resource
     {
         return $schema->components([
             Section::make()->columns(2)->schema([
-                Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload()->required(),
+                Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload()->required()->live()
+                    ->afterStateUpdated(function (mixed $state, Set $set): void {
+                        $set('currency', Currency::codeFromStore($state));
+                    }),
                 DatePicker::make('occurred_on')->label('Ngày phát sinh')->required()->native(false)->displayFormat('d/m/Y')->default(now()),
                 TextInput::make('amount')->label('Số tiền')->numeric()->required()->prefix('$'),
-                Select::make('currency')->label('Tiền tệ')->options(['USD' => 'USD', 'EUR' => 'EUR', 'GBP' => 'GBP', 'CAD' => 'CAD', 'VND' => 'VND'])->default('USD'),
-                Select::make('status')->label('Trạng thái')->options(CommissionStatus::class)->default(CommissionStatus::Pending)->required(),
+                Select::make('currency')->label('Tiền tệ')->options(Currency::STORE_OPTIONS)->default('USD'),
+                ...static::statusFormComponents(),
                 TextInput::make('order_count')->label('Số lượng đơn hàng')->numeric()->integer()->minValue(1)->helperText('Để trống sẽ lấy theo số mã đơn đã nhập.'),
                 TagsInput::make('order_reference')
                     ->label('Mã đơn')
@@ -107,16 +117,123 @@ class CommissionResource extends Resource
                             Select::make('status')
                                 ->label('Trạng thái mới')
                                 ->options(CommissionStatus::class)
-                                ->required(),
+                                ->required()
+                                ->live()
+                                ->disableOptionWhen(function (mixed $value, mixed $livewire): bool {
+                                    return CommissionStatus::tryFromMixed($value) === CommissionStatus::Rejected
+                                        && static::selectedCommissionsIncludePaid($livewire);
+                                }),
+                            Checkbox::make('confirm_leave_paid_status')
+                                ->label('Xác nhận đổi trạng thái từ Đã thanh toán')
+                                ->helperText('Một số hoa hồng đang Đã thanh toán. Xác nhận để chuyển sang trạng thái khác.')
+                                ->visible(fn (Get $get, mixed $livewire): bool => CommissionStatus::isLeavingPaid(
+                                    static::selectedCommissionsIncludePaid($livewire) ? CommissionStatus::Paid : null,
+                                    $get('status'),
+                                ))
+                                ->accepted(fn (Get $get, mixed $livewire): bool => CommissionStatus::isLeavingPaid(
+                                    static::selectedCommissionsIncludePaid($livewire) ? CommissionStatus::Paid : null,
+                                    $get('status'),
+                                ))
+                                ->dehydrated(false),
                         ])
                         ->action(function (Collection $records, array $data): void {
-                            $records->each->update(['status' => $data['status']]);
+                            $target = CommissionStatus::tryFromMixed($data['status'] ?? null);
+
+                            if ($target === null) {
+                                return;
+                            }
+
+                            $blocked = 0;
+
+                            $records->each(function (Commission $record) use ($target, &$blocked): void {
+                                if (! $record->status->canTransitionTo($target)) {
+                                    $blocked++;
+
+                                    return;
+                                }
+
+                                $record->update(['status' => $target]);
+                            });
+
+                            if ($blocked > 0) {
+                                Notification::make()
+                                    ->title('Không thể chuyển hoa hồng Đã thanh toán sang Bị từ chối')
+                                    ->body($blocked === 1
+                                        ? '1 hoa hồng giữ nguyên trạng thái Đã thanh toán.'
+                                        : $blocked.' hoa hồng giữ nguyên trạng thái Đã thanh toán.')
+                                    ->warning()
+                                    ->send();
+                            }
                         })
                         ->deselectRecordsAfterCompletion()
                         ->visible(fn (): bool => static::userCanManageData()),
                     DeleteBulkAction::make()->visible(fn (): bool => static::userCanManageData()),
                 ]),
             ]);
+    }
+
+    /**
+     * @return list<Field>
+     */
+    public static function statusFormComponents(): array
+    {
+        return [
+            Select::make('status')
+                ->label('Trạng thái')
+                ->options(function (string $operation): array {
+                    return collect(CommissionStatus::cases())
+                        ->filter(fn (CommissionStatus $status): bool => $operation !== 'create' || $status->isCreatable())
+                        ->mapWithKeys(fn (CommissionStatus $status): array => [$status->value => $status->getLabel()])
+                        ->all();
+                })
+                ->default(CommissionStatus::Pending)
+                ->required()
+                ->live()
+                ->disableOptionWhen(function (mixed $value, ?Commission $record): bool {
+                    return $record?->status === CommissionStatus::Paid
+                        && CommissionStatus::tryFromMixed($value) === CommissionStatus::Rejected;
+                })
+                ->helperText(fn (?Commission $record): ?string => $record?->status === CommissionStatus::Paid
+                    ? 'Không thể chuyển sang Bị từ chối. Đổi sang trạng thái khác cần xác nhận.'
+                    : null)
+                ->rule(function (string $operation, ?Commission $record): Closure {
+                    return function (string $attribute, mixed $value, Closure $fail) use ($operation, $record): void {
+                        $status = CommissionStatus::tryFromMixed($value);
+
+                        if ($status === null) {
+                            return;
+                        }
+
+                        if ($operation === 'create' && ! $status->isCreatable()) {
+                            $fail('Không thể tạo hoa hồng với trạng thái Đã thanh toán.');
+
+                            return;
+                        }
+
+                        if ($record?->status instanceof CommissionStatus && ! $record->status->canTransitionTo($status)) {
+                            $fail('Không thể chuyển hoa hồng Đã thanh toán sang Bị từ chối.');
+                        }
+                    };
+                }),
+            Checkbox::make('confirm_leave_paid_status')
+                ->label('Xác nhận đổi trạng thái từ Đã thanh toán')
+                ->helperText('Hoa hồng đang ở trạng thái Đã thanh toán. Xác nhận để lưu trạng thái mới.')
+                ->columnSpanFull()
+                ->dehydrated(false)
+                ->visible(fn (Get $get, ?Commission $record): bool => CommissionStatus::isLeavingPaid($record?->status, $get('status')))
+                ->accepted(fn (Get $get, ?Commission $record): bool => CommissionStatus::isLeavingPaid($record?->status, $get('status'))),
+        ];
+    }
+
+    public static function selectedCommissionsIncludePaid(mixed $livewire): bool
+    {
+        if (! is_object($livewire) || ! method_exists($livewire, 'getSelectedTableRecords')) {
+            return false;
+        }
+
+        return $livewire->getSelectedTableRecords()->contains(
+            fn (mixed $record): bool => $record instanceof Commission && $record->status === CommissionStatus::Paid,
+        );
     }
 
     public static function getPages(): array

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOwner;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
@@ -54,12 +55,18 @@ class GmailAccount extends Model
 
     public static function defaultActive(): ?self
     {
+        return static::sendable()->first();
+    }
+
+    /** @return Collection<int, self> */
+    public static function sendable(): Collection
+    {
         return static::query()
             ->where('is_active', true)
             ->whereNotNull('app_password')
             ->orderByDesc('is_default')
             ->orderByDesc('connected_at')
-            ->first();
+            ->get();
     }
 
     public static function normalizeAppPassword(string $password): string

@@ -57,26 +57,88 @@ class PaymentCommissionWarningTest extends TestCase
         $this->assertFalse(PaymentCommissionBalance::exceeds($store->id, 70, 'USD'));
     }
 
-    public function test_create_payment_warns_when_amount_exceeds_remaining_but_still_saves(): void
+    public function test_create_payment_shows_cumulative_and_outstanding_commission(): void
     {
-        $store = Store::query()->create(['name' => 'Pay Warn Create']);
+        $store = Store::query()->create(['name' => 'Pay Header Store']);
+        $month = now()->subMonth()->startOfMonth();
         Commission::query()->create([
             'store_id' => $store->id,
-            'occurred_on' => now()->toDateString(),
+            'occurred_on' => $month->toDateString(),
+            'amount' => 100,
+            'currency' => 'USD',
+            'status' => CommissionStatus::Approved,
+        ]);
+        Commission::query()->create([
+            'store_id' => $store->id,
+            'occurred_on' => $month->copy()->subMonth()->toDateString(),
+            'amount' => 40,
+            'currency' => 'USD',
+            'status' => CommissionStatus::Rejected,
+        ]);
+        Payment::query()->create([
+            'store_id' => $store->id,
+            'paid_on' => now()->toDateString(),
+            'amount' => 30,
+            'currency' => 'USD',
+        ]);
+
+        $this->assertSame(100.0, PaymentCommissionBalance::cumulativeUsd($store->id));
+        $this->assertSame(70.0, PaymentCommissionBalance::remainingUsd($store->id));
+
+        Livewire::test(CreatePayment::class)
+            ->fillForm([
+                'store_id' => $store->id,
+                'paid_on' => now()->toDateString(),
+                'currency' => 'USD',
+                'periods' => [
+                    ['period_month' => $month->toDateString(), 'amount' => 10],
+                ],
+            ])
+            ->assertSee('Hoa hồng lũy kế: $100.00')
+            ->assertSee('Tổng hoa hồng còn phải nhận: $70.00');
+    }
+
+    public function test_create_payment_defaults_currency_from_store_but_allows_override(): void
+    {
+        $store = Store::query()->create(['name' => 'VND Pay Store', 'currency' => 'VND']);
+
+        Livewire::test(CreatePayment::class)
+            ->fillForm(['store_id' => $store->id])
+            ->assertFormSet(['currency' => 'VND'])
+            ->fillForm(['currency' => 'USD'])
+            ->assertFormSet(['currency' => 'USD']);
+    }
+
+    public function test_create_payment_shows_approved_commission_for_selected_month(): void
+    {
+        $store = Store::query()->create(['name' => 'Pay Month Hint']);
+        $month = now()->subMonth()->startOfMonth();
+        Commission::query()->create([
+            'store_id' => $store->id,
+            'occurred_on' => $month->toDateString(),
             'amount' => 50,
             'currency' => 'USD',
             'status' => CommissionStatus::Approved,
+        ]);
+        Commission::query()->create([
+            'store_id' => $store->id,
+            'occurred_on' => $month->toDateString(),
+            'amount' => 30,
+            'currency' => 'USD',
+            'status' => CommissionStatus::Paid,
         ]);
 
         Livewire::test(CreatePayment::class)
             ->fillForm([
                 'store_id' => $store->id,
                 'paid_on' => now()->toDateString(),
-                'amount' => 80,
                 'currency' => 'USD',
+                'periods' => [
+                    ['period_month' => $month->toDateString(), 'amount' => 80],
+                ],
             ])
-            ->assertSee('Hoa hồng còn lại: $50.00')
-            ->assertSee('Số tiền thanh toán lớn hơn hoa hồng còn lại')
+            ->assertSee('Hoa hồng đã duyệt tháng '.$month->format('m/Y').': $50.00')
+            ->assertDontSee('Hoa hồng đã duyệt tháng '.$month->format('m/Y').': $80.00')
             ->call('create')
             ->assertHasNoFormErrors();
 
@@ -86,9 +148,10 @@ class PaymentCommissionWarningTest extends TestCase
     public function test_edit_payment_warns_against_remaining_excluding_current_row(): void
     {
         $store = Store::query()->create(['name' => 'Pay Warn Edit']);
+        $month = now()->subMonth()->startOfMonth();
         Commission::query()->create([
             'store_id' => $store->id,
-            'occurred_on' => now()->toDateString(),
+            'occurred_on' => $month->toDateString(),
             'amount' => 50,
             'currency' => 'USD',
             'status' => CommissionStatus::Approved,
@@ -104,11 +167,14 @@ class PaymentCommissionWarningTest extends TestCase
             ->fillForm([
                 'store_id' => $store->id,
                 'paid_on' => now()->toDateString(),
-                'amount' => 80,
                 'currency' => 'USD',
+                'periods' => [
+                    ['period_month' => $month->toDateString(), 'amount' => 80],
+                ],
             ])
-            ->assertSee('Hoa hồng còn lại: $50.00')
-            ->assertSee('Số tiền thanh toán lớn hơn hoa hồng còn lại')
+            ->assertSee('Hoa hồng đã duyệt tháng '.$month->format('m/Y').': $50.00')
+            ->assertSee('Hoa hồng lũy kế: $50.00')
+            ->assertSee('Tổng hoa hồng còn phải nhận: $50.00')
             ->call('save')
             ->assertHasNoFormErrors();
 
@@ -118,9 +184,10 @@ class PaymentCommissionWarningTest extends TestCase
     public function test_create_payment_does_not_warn_when_amount_fits_remaining(): void
     {
         $store = Store::query()->create(['name' => 'Pay Warn Ok']);
+        $month = now()->subMonth()->startOfMonth();
         Commission::query()->create([
             'store_id' => $store->id,
-            'occurred_on' => now()->toDateString(),
+            'occurred_on' => $month->toDateString(),
             'amount' => 50,
             'currency' => 'USD',
             'status' => CommissionStatus::Approved,
@@ -130,10 +197,12 @@ class PaymentCommissionWarningTest extends TestCase
             ->fillForm([
                 'store_id' => $store->id,
                 'paid_on' => now()->toDateString(),
-                'amount' => 40,
                 'currency' => 'USD',
+                'periods' => [
+                    ['period_month' => $month->toDateString(), 'amount' => 40],
+                ],
             ])
-            ->assertSee('Hoa hồng còn lại: $50.00')
+            ->assertSee('Hoa hồng đã duyệt tháng '.$month->format('m/Y').': $50.00')
             ->assertDontSee('Số tiền thanh toán lớn hơn hoa hồng còn lại')
             ->call('create')
             ->assertHasNoFormErrors();

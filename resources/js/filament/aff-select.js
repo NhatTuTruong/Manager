@@ -70,38 +70,52 @@ function eventHitsPanel(event) {
         && event.clientY <= rect.bottom;
 }
 
+function viewportInsets() {
+    const topbar = document.querySelector('.fi-topbar');
+    const topbarBottom = topbar instanceof HTMLElement ? topbar.getBoundingClientRect().bottom : 0;
+
+    return {
+        top: Math.max(8, Math.ceil(topbarBottom) + 6),
+        right: 8,
+        bottom: 8,
+        left: 8,
+    };
+}
+
 function positionPanel(anchor) {
     if (! panel) {
         return;
     }
 
     const rect = anchor.getBoundingClientRect();
-    const pad = 8;
+    const inset = viewportInsets();
     const gap = 6;
     const width = Math.max(rect.width, 12 * 16);
-    const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - pad - gap);
-    const spaceAbove = Math.max(0, rect.top - pad - gap);
-    const openBelow = spaceBelow >= 10.5 * 16 || spaceBelow >= spaceAbove;
+    const spaceBelow = Math.max(0, window.innerHeight - inset.bottom - rect.bottom - gap);
+    const spaceAbove = Math.max(0, rect.top - inset.top - gap);
+    const wanted = Math.min(18 * 16, Math.max(panel.scrollHeight, 4.5 * 16));
+    const openBelow = spaceBelow >= Math.min(wanted, 5.5 * 16) || spaceBelow >= spaceAbove;
     const available = openBelow ? spaceBelow : spaceAbove;
+    const maxHeight = Math.max(0, Math.min(18 * 16, available));
 
     panel.style.position = 'fixed';
     panel.style.zIndex = '200';
     panel.style.minWidth = `${width}px`;
-    panel.style.maxHeight = `${Math.max(8 * 16, Math.min(18 * 16, available))}px`;
-    panel.style.left = `${Math.max(pad, Math.min(rect.left, window.innerWidth - pad - width))}px`;
+    panel.style.maxHeight = `${maxHeight}px`;
+    panel.style.left = `${Math.max(inset.left, Math.min(rect.left, window.innerWidth - inset.right - width))}px`;
+    panel.style.bottom = 'auto';
 
     if (openBelow) {
         panel.style.top = `${rect.bottom + gap}px`;
-        panel.style.bottom = 'auto';
     } else {
-        panel.style.top = 'auto';
-        panel.style.bottom = `${window.innerHeight - rect.top + gap}px`;
+        panel.style.top = `${Math.max(inset.top, rect.top - gap - maxHeight)}px`;
+        panel.style.maxHeight = `${Math.max(0, rect.top - gap - Number.parseFloat(panel.style.top))}px`;
     }
 
     const panelRect = panel.getBoundingClientRect();
 
-    if (panelRect.right > window.innerWidth - pad) {
-        panel.style.left = `${Math.max(pad, window.innerWidth - pad - panelRect.width)}px`;
+    if (panelRect.right > window.innerWidth - inset.right) {
+        panel.style.left = `${Math.max(inset.left, window.innerWidth - inset.right - panelRect.width)}px`;
     }
 }
 
@@ -118,7 +132,22 @@ function highlightOption(index) {
         button.classList.toggle('is-active', i === activeIndex);
     });
 
-    buttons[activeIndex]?.scrollIntoView({ block: 'nearest' });
+    const button = buttons[activeIndex];
+
+    if (! (button instanceof HTMLElement)) {
+        return;
+    }
+
+    const buttonRect = button.getBoundingClientRect();
+    const panelRect = panel.getBoundingClientRect();
+
+    if (buttonRect.top < panelRect.top) {
+        panel.scrollTop -= panelRect.top - buttonRect.top;
+    }
+
+    if (buttonRect.bottom > panelRect.bottom) {
+        panel.scrollTop += buttonRect.bottom - panelRect.bottom;
+    }
 }
 
 function syncTrigger(select) {

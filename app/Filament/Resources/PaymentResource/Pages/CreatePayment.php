@@ -10,8 +10,29 @@ class CreatePayment extends CreateRecord
 {
     protected static string $resource = PaymentResource::class;
 
+    /**
+     * @var list<array<string, mixed>>
+     */
+    private array $periodRows = [];
+
     protected function afterValidate(): void
     {
         PaymentCommissionBalance::notifyIfExceeded($this->form->getState());
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function mutateFormDataBeforeCreate(array $data): array
+    {
+        [$data, $this->periodRows] = PaymentResource::splitPeriodFormData($data);
+
+        return $data;
+    }
+
+    protected function afterCreate(): void
+    {
+        $this->getRecord()->syncPeriods($this->periodRows);
     }
 }

@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Enums\CommissionStatus;
 use App\Models\Commission;
-use App\Models\Store;
+use App\Support\StoreLookup;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CommissionCsvService
@@ -26,12 +26,12 @@ class CommissionCsvService
             fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, $headers);
             fputcsv($out, [
-                'NIIMBOT',
+                'Store Demo',
                 now()->format('d/m/Y'),
                 '90.00',
                 'USD',
                 'Đã duyệt',
-                'NIIMBOT-SAMPLE-001, NIIMBOT-SAMPLE-002',
+                'DEMO-SAMPLE-001, DEMO-SAMPLE-002',
                 '2',
                 'Dòng mẫu hoa hồng',
             ]);
@@ -92,27 +92,35 @@ class CommissionCsvService
 
             if ($occurredRaw !== '' && $date === null) {
                 $skipped++;
-                $errors[] = ['line' => $line, 'message' => 'Ngày phát sinh không hợp lệ.'];
+                $errors[] = ['line' => $line, 'message' => 'Ngày phát sinh không hợp lệ. Dùng định dạng ngày/tháng/năm (vd: 03/12/2026).'];
 
                 continue;
             }
 
-            $store = $this->findStore($storeName);
+            $store = StoreLookup::find($storeName);
 
             if (! $store) {
                 $skipped++;
-                $errors[] = ['line' => $line, 'message' => "Không tìm thấy Store \"{$storeName}\"."];
+                $errors[] = ['line' => $line, 'message' => 'Không tìm thấy Store "'.$storeName.'".'];
 
                 continue;
             }
 
             $status = $this->parseStatus($this->cell($row, $map, 'status'));
+
+            if (is_string($status)) {
+                $skipped++;
+                $errors[] = ['line' => $line, 'message' => $status];
+
+                continue;
+            }
+
             $codes = Commission::normalizeOrderReferences($this->cell($row, $map, 'order_reference'));
             $orderCount = $this->parseInteger($this->cell($row, $map, 'order_count'));
             $attributes = [
                 'occurred_on' => $date->toDateString(),
                 'amount' => $amount,
-                'currency' => strtoupper($this->cell($row, $map, 'currency') ?: 'USD'),
+                'currency' => $this->parseCurrency($this->cell($row, $map, 'currency')),
                 'status' => $status,
                 'order_count' => $orderCount ?? ($codes === [] ? null : count($codes)),
                 'notes' => $this->nullable($this->cell($row, $map, 'notes')),
@@ -183,17 +191,53 @@ class CommissionCsvService
         return $map;
     }
 
-    private function parseStatus(string $value): CommissionStatus
+    /**
+     * @return CommissionStatus|string Error message when invalid
+     */
+    private function parseStatus(string $value): CommissionStatus|string
     {
         $folded = $this->fold($value);
 
-        return match (true) {
-            str_contains($folded, 'reject'), str_contains($folded, 'tu choi') => CommissionStatus::Rejected,
-            str_contains($folded, 'paid'), str_contains($folded, 'da thanh toan') => CommissionStatus::Paid,
-            str_contains($folded, 'process'), str_contains($folded, 'dang xu ly') => CommissionStatus::Processing,
-            str_contains($folded, 'approv'), str_contains($folded, 'da duyet') => CommissionStatus::Approved,
-            default => CommissionStatus::tryFrom(strtolower(trim($value))) ?? CommissionStatus::Pending,
-        };
+        if ($folded === '') {
+            return CommissionStatus::Pending;
+        }
+
+        if (in_array($folded, ['paid', 'da thanh toan'], true)) {
+            return 'Không thể nhập hoa hồng với trạng thái Đã thanh toán.';
+        }
+
+        $aliases = [
+            'pending' => CommissionStatus::Pending,
+            'cho duyet' => CommissionStatus::Pending,
+            'approved' => CommissionStatus::Approved,
+            'da duyet' => CommissionStatus::Approved,
+            'processing' => CommissionStatus::Processing,
+            'dang xu ly' => CommissionStatus::Processing,
+            'rejected' => CommissionStatus::Rejected,
+            'tu choi' => CommissionStatus::Rejected,
+            'bi tu choi' => CommissionStatus::Rejected,
+        ];
+
+        if (isset($aliases[$folded])) {
+            return $aliases[$folded];
+        }
+
+        $fromValue = CommissionStatus::tryFrom(strtolower(trim($value)));
+
+        if ($fromValue instanceof CommissionStatus) {
+            return $fromValue === CommissionStatus::Paid
+                ? 'Không thể nhập hoa hồng với trạng thái Đã thanh toán.'
+                : $fromValue;
+        }
+
+        return 'Trạng thái "'.$value.'" không hợp lệ. Dùng: Chờ duyệt, Đã duyệt, Đang xử lý, Bị từ chối.';
+    }
+
+    private function parseCurrency(string $value): string
+    {
+        $currency = strtoupper(trim($value));
+
+        return $currency === '' ? 'USD' : $currency;
     }
 
     /**
@@ -281,13 +325,6 @@ class CommissionCsvService
     private function nullable(string $value): ?string
     {
         return $value === '' ? null : $value;
-    }
-
-    private function findStore(string $name): ?Store
-    {
-        $name = trim(preg_replace('/\s+/u', ' ', $name) ?? $name);
-
-        return Store::query()->whereRaw('lower(name) = ?', [mb_strtolower($name)])->first();
     }
 
     private function fold(string $value): string

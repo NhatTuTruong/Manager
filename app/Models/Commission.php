@@ -58,6 +58,17 @@ class Commission extends Model
                 $commission->order_count = count($codes);
             }
         });
+
+        static::saved(function (Commission $commission): void {
+            Store::syncOrderDatesFromCommissions(
+                (int) $commission->store_id,
+                $commission->getOriginal('store_id'),
+            );
+        });
+
+        static::deleted(function (Commission $commission): void {
+            Store::syncOrderDatesFromCommissions((int) $commission->store_id);
+        });
     }
 
     public function store(): BelongsTo

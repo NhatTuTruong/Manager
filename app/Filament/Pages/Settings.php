@@ -6,6 +6,7 @@ use App\Enums\NavGroup;
 use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Models\AppSetting;
 use App\Models\Currency;
+use App\Models\User;
 use App\Services\CurrencyConverter;
 use App\Support\TableUserDisplay;
 use BackedEnum;
@@ -63,6 +64,7 @@ class Settings extends Page
             'reminder_days',
             'auto_reminders_enabled',
             'show_table_avatars',
+            'employees_can_create_stores',
         ]);
 
         $this->form->fill([
@@ -139,6 +141,14 @@ class Settings extends Page
                                 ->default(true),
                         ]),
                     ]),
+                    Tab::make('Nhân viên')->schema([
+                        Section::make('Quyền tạo dữ liệu')->schema([
+                            Toggle::make('employees_can_create_stores')
+                                ->label('Cho phép nhân viên tạo Store')
+                                ->helperText('Bật: tài khoản Nhân viên (Quản lý) được tạo Store mới. Tắt: chỉ Quản trị viên được tạo Store.')
+                                ->default(true),
+                        ]),
+                    ])->visible(fn (): bool => auth()->user()?->isAdmin() ?? false),
                 ]),
         ]);
     }
@@ -171,8 +181,20 @@ class Settings extends Page
         $rates = $data['currency_usd_rates'] ?? [];
         unset($data['currency_usd_rates']);
 
+        $user = auth()->user();
+
+        if (! $user instanceof User || ! $user->isAdmin()) {
+            unset($data['employees_can_create_stores']);
+        }
+
         DB::transaction(function () use ($data, $rates): void {
             AppSetting::current()->update($data);
+
+            if (array_key_exists('employees_can_create_stores', $data)) {
+                AppSetting::withoutGlobalScopes()->update([
+                    'employees_can_create_stores' => (bool) $data['employees_can_create_stores'],
+                ]);
+            }
 
             foreach (Currency::configurableUsdRateCodes() as $code) {
                 $rate = $rates[$code] ?? null;

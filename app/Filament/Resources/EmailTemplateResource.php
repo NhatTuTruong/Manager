@@ -28,6 +28,7 @@ class EmailTemplateResource extends Resource
     protected static ?string $model = EmailTemplate::class;
 
     protected static ?string $permissionKey = 'email_templates';
+
     protected static ?string $navigationLabel = 'Mẫu email';
 
     protected static ?string $navigationParentItem = 'Kết nối Gmail';
@@ -46,7 +47,7 @@ class EmailTemplateResource extends Resource
     {
         return $schema->components([
             Section::make('Mẫu email')
-                ->description('Biến: {{store_name}}, {{unpaid_amount}}, {{total_commission}}, {{paid_amount}}, {{next_payment_date}}, {{payment_term_days}}')
+                ->description('Biến: {{store_name}}, {{unpaid_amount}}, {{total_commission}}, {{paid_amount}}, {{next_payment_date}}, {{payment_term_days}}, {{email_account}}, {{name_account}}')
                 ->schema([
                     TextInput::make('name')->label('Tên mẫu')->required(),
                     Select::make('type')->label('Loại')->options([

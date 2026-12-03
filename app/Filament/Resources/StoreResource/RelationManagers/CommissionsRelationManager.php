@@ -2,8 +2,9 @@
 
 namespace App\Filament\Resources\StoreResource\RelationManagers;
 
-use App\Enums\CommissionStatus;
 use App\Filament\Concerns\ChecksDataManagement;
+use App\Filament\Resources\CommissionResource;
+use App\Models\Currency;
 use App\Support\DisplayCurrency;
 use App\Support\Money;
 use Filament\Actions\CreateAction;
@@ -33,8 +34,8 @@ class CommissionsRelationManager extends RelationManager
         return $schema->components([
             DatePicker::make('occurred_on')->label('Ngày phát sinh')->required()->native(false)->displayFormat('d/m/Y')->default(now()),
             TextInput::make('amount')->label('Số tiền')->numeric()->required()->prefix('$'),
-            Select::make('currency')->label('Tiền tệ')->options(['USD' => 'USD', 'EUR' => 'EUR', 'GBP' => 'GBP', 'CAD' => 'CAD', 'VND' => 'VND'])->default('USD'),
-            Select::make('status')->label('Trạng thái')->options(CommissionStatus::class)->default(CommissionStatus::Pending)->required(),
+            Select::make('currency')->label('Tiền tệ')->options(Currency::STORE_OPTIONS)->default(fn (): string => Currency::codeFromStore($this->getOwnerRecord())),
+            ...CommissionResource::statusFormComponents(),
             TextInput::make('order_count')->label('Số lượng đơn hàng')->numeric()->integer()->minValue(1),
             TagsInput::make('order_reference')
                 ->label('Mã đơn')

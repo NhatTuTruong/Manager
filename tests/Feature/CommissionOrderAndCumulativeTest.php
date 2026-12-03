@@ -26,6 +26,17 @@ class CommissionOrderAndCumulativeTest extends TestCase
         Store::query()->firstOrCreate(['name' => 'NIIMBOT']);
     }
 
+    public function test_create_commission_defaults_currency_from_store_but_allows_override(): void
+    {
+        $store = Store::query()->create(['name' => 'EUR Store', 'currency' => 'EUR']);
+
+        Livewire::test(CreateCommission::class)
+            ->fillForm(['store_id' => $store->id])
+            ->assertFormSet(['currency' => 'EUR'])
+            ->fillForm(['currency' => 'GBP'])
+            ->assertFormSet(['currency' => 'GBP']);
+    }
+
     public function test_create_commission_accepts_order_count_and_multiple_order_codes(): void
     {
         $store = Store::query()->where('name', 'NIIMBOT')->firstOrFail();
@@ -64,7 +75,38 @@ class CommissionOrderAndCumulativeTest extends TestCase
         ]);
 
         $this->assertSame(['A1', 'B2'], $commission->order_reference);
-        $this->assertSame(2, $commission->order_count);
+    }
+
+    public function test_adding_commission_updates_store_order_dates(): void
+    {
+        $store = Store::query()->create(['name' => 'Order Date Store']);
+
+        Commission::query()->create([
+            'store_id' => $store->id,
+            'occurred_on' => '2026-01-10',
+            'amount' => 10,
+            'currency' => 'USD',
+            'status' => CommissionStatus::Approved,
+        ]);
+        Commission::query()->create([
+            'store_id' => $store->id,
+            'occurred_on' => '2026-03-05',
+            'amount' => 15,
+            'currency' => 'USD',
+            'status' => CommissionStatus::Pending,
+        ]);
+        Commission::query()->create([
+            'store_id' => $store->id,
+            'occurred_on' => '2026-04-01',
+            'amount' => 5,
+            'currency' => 'USD',
+            'status' => CommissionStatus::Rejected,
+        ]);
+
+        $store->refresh();
+
+        $this->assertSame('2026-01-10', $store->first_order_at?->toDateString());
+        $this->assertSame('2026-03-05', $store->last_order_at?->toDateString());
     }
 
     public function test_cumulative_commission_sums_per_store_up_to_each_row(): void

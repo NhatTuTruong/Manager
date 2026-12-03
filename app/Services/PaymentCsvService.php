@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Enums\PaymentMethod;
 use App\Models\Payment;
-use App\Models\Store;
+use App\Support\StoreLookup;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PaymentCsvService
@@ -96,7 +96,7 @@ class PaymentCsvService
                 continue;
             }
 
-            $store = $this->findStore($storeName);
+            $store = StoreLookup::find($storeName);
 
             if (! $store) {
                 $skipped++;
@@ -239,13 +239,6 @@ class PaymentCsvService
     private function nullable(string $value): ?string
     {
         return $value === '' ? null : $value;
-    }
-
-    private function findStore(string $name): ?Store
-    {
-        $name = trim(preg_replace('/\s+/u', ' ', $name) ?? $name);
-
-        return Store::query()->whereRaw('lower(name) = ?', [mb_strtolower($name)])->first();
     }
 
     private function fold(string $value): string

@@ -181,6 +181,7 @@ TXT,
                     'auto_reminder_enabled' => true,
                     'reminder_day_1' => 15,
                     'reminder_day_2' => 30,
+                    'reminder_day_3' => 5,
                 ],
             );
 

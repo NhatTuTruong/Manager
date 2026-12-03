@@ -4,12 +4,10 @@ namespace App\Filament\Resources\StoreResource\Pages;
 
 use App\Filament\Resources\StoreResource;
 use App\Models\Store;
-use App\Models\User;
 use App\Services\DataImportService;
 use App\Services\StoreCsvService;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
-use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\View;
@@ -71,8 +69,7 @@ class ListStores extends ListRecords
     {
         return Action::make('import')
             ->label('Nhập CSV')
-            ->visible(fn (): bool => (Filament::auth()->user() instanceof User)
-                && Filament::auth()->user()->canManageData())
+            ->visible(fn (): bool => StoreResource::canCreate())
             ->modalHeading('Nhập CSV')
             ->modalSubmitActionLabel('Nhập')
             ->icon(Heroicon::OutlinedArrowUpTray)
@@ -96,6 +93,8 @@ class ListStores extends ListRecords
                     ->required(),
             ])
             ->action(function (array $data, StoreCsvService $csv, DataImportService $history): void {
+                abort_unless(StoreResource::canCreate(), 403);
+
                 $file = $data['file'];
                 $result = $history->run('stores', $history->filename($file), fn (): array => $csv->importUploaded($file));
                 DataImportService::notifyResult('Store', $result);

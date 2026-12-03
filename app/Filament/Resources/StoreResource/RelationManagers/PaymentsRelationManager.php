@@ -5,6 +5,7 @@ namespace App\Filament\Resources\StoreResource\RelationManagers;
 use App\Enums\PaymentMethod;
 use App\Filament\Concerns\ChecksDataManagement;
 use App\Filament\Resources\PaymentResource;
+use App\Models\Currency;
 use App\Models\Payment;
 use App\Support\DisplayCurrency;
 use App\Support\Money;
@@ -34,10 +35,17 @@ class PaymentsRelationManager extends RelationManager
     {
         return $schema->components([
             DatePicker::make('paid_on')->label('Ngày nhận')->required()->native(false)->displayFormat('d/m/Y')->default(now()),
-            PaymentResource::amountInput(fn (): int => (int) $this->getOwnerRecord()->getKey()),
-            Select::make('currency')->label('Tiền tệ')->options(['USD' => 'USD', 'EUR' => 'EUR', 'GBP' => 'GBP', 'CAD' => 'CAD', 'VND' => 'VND'])->default('USD')->live(),
+            Select::make('currency')->label('Tiền tệ')->options(Currency::STORE_OPTIONS)->default(fn (): string => Currency::codeFromStore($this->getOwnerRecord()))->live(),
             Select::make('method')->label('Phương thức')->options(PaymentMethod::class),
             TextInput::make('reference')->label('Mã tham chiếu'),
+            PaymentResource::periodsRepeater(
+                fn (): int => (int) $this->getOwnerRecord()->getKey(),
+                function (): ?int {
+                    $record = $this->getMountedTableActionRecord();
+
+                    return $record instanceof Payment ? (int) $record->getKey() : null;
+                },
+            ),
             FileUpload::make('receipt_path')->label('Chứng từ')->directory('receipts')->downloadable(),
             Textarea::make('notes')->label('Ghi chú')->rows(2),
         ]);
@@ -57,19 +65,34 @@ class PaymentsRelationManager extends RelationManager
             ->headerActions([
                 CreateAction::make()
                     ->visible(fn (): bool => static::userCanManageData())
-                    ->before(function (array $data): void {
+                    ->using(function (array $data): Payment {
+                        [$data, $periods] = PaymentResource::splitPeriodFormData($data);
                         PaymentCommissionBalance::notifyIfExceeded($data, storeId: (int) $this->getOwnerRecord()->getKey());
+                        $payment = $this->getOwnerRecord()->payments()->create($data);
+                        $payment->syncPeriods($periods);
+
+                        return $payment;
                     }),
             ])
             ->recordActions([
                 EditAction::make()
                     ->visible(fn (): bool => static::userCanManageData())
-                    ->before(function (array $data, Payment $record): void {
+                    ->mutateRecordDataUsing(function (array $data, Payment $record): array {
+                        $data['periods'] = PaymentResource::periodFormState($record);
+
+                        return $data;
+                    })
+                    ->using(function (Payment $record, array $data): Payment {
+                        [$data, $periods] = PaymentResource::splitPeriodFormData($data);
                         PaymentCommissionBalance::notifyIfExceeded(
                             $data,
                             $record->getKey(),
                             (int) $this->getOwnerRecord()->getKey(),
                         );
+                        $record->update($data);
+                        $record->syncPeriods($periods);
+
+                        return $record;
                     }),
                 DeleteAction::make()->visible(fn (): bool => static::userCanManageData()),
             ]);

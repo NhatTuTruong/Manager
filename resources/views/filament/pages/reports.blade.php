@@ -36,6 +36,15 @@
                     </tr>
                 @endforeach
             </tbody>
+            <tfoot>
+                <tr>
+                    <th>Tổng</th>
+                    <th>{{ \App\Support\Money::usd($monthlyTotals['commissions']) }}</th>
+                    <th>{{ \App\Support\Money::usd($monthlyTotals['ads']) }}</th>
+                    <th>{{ \App\Support\Money::usd($monthlyTotals['payments']) }}</th>
+                    <th>{{ \App\Support\Money::usd($monthlyTotals['profit']) }}</th>
+                </tr>
+            </tfoot>
         </table>
     </div>
 
@@ -66,6 +75,17 @@
                     </tr>
                 @endforeach
             </tbody>
+            <tfoot>
+                <tr>
+                    <th>Tổng</th>
+                    <th>{{ \App\Support\Money::usd($storeTotals['commissions_usd']) }}</th>
+                    <th>{{ \App\Support\Money::usd($storeTotals['payments_usd']) }}</th>
+                    <th>{{ \App\Support\Money::usd($storeTotals['unpaid_usd']) }}</th>
+                    <th>{{ \App\Support\Money::usd($storeTotals['ads_usd']) }}</th>
+                    <th>{{ \App\Support\Money::usd($storeTotals['estimated_profit']) }}</th>
+                    <th>{{ $storeTotals['estimated_roi'] === null ? '—' : $storeTotals['estimated_roi'].'%' }}</th>
+                </tr>
+            </tfoot>
         </table>
     </div>
 </x-filament-panels::page>

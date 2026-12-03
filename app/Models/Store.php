@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CommissionStatus;
 use App\Enums\EvaluationStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\StoreStatus;
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Validation\ValidationException;
 
 class Store extends Model
@@ -48,6 +50,7 @@ class Store extends Model
         'auto_reminder_enabled',
         'reminder_day_1',
         'reminder_day_2',
+        'reminder_day_3',
         'account_locked',
         'affiliate_link_changed',
         'notes',
@@ -131,6 +134,11 @@ class Store extends Model
         return $this->hasMany(Payment::class);
     }
 
+    public function paymentPeriods(): HasManyThrough
+    {
+        return $this->hasManyThrough(PaymentPeriod::class, Payment::class);
+    }
+
     public function remainingCommissionUsd(?int $exceptPaymentId = null): float
     {
         return PaymentCommissionBalance::remainingUsd((int) $this->getKey(), $exceptPaymentId);
@@ -154,6 +162,31 @@ class Store extends Model
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('status', StoreStatus::Active);
+    }
+
+    public static function syncOrderDatesFromCommissions(int|string|null ...$storeIds): void
+    {
+        foreach (array_unique(array_filter($storeIds, fn (int|string|null $id): bool => $id !== null && (int) $id > 0)) as $storeId) {
+            $store = static::query()->find((int) $storeId);
+
+            if (! $store instanceof self) {
+                continue;
+            }
+
+            $orders = Commission::query()
+                ->where('store_id', $store->id)
+                ->where('status', '!=', CommissionStatus::Rejected)
+                ->whereNotNull('occurred_on');
+
+            $store->forceFill([
+                'first_order_at' => (clone $orders)->min('occurred_on'),
+                'last_order_at' => (clone $orders)->max('occurred_on'),
+            ]);
+
+            if ($store->isDirty(['first_order_at', 'last_order_at'])) {
+                $store->save();
+            }
+        }
     }
 
     public function daysWithoutOrder(): ?int

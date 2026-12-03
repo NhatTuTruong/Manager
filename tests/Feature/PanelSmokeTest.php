@@ -7,6 +7,7 @@ use App\Filament\Pages\ProfitLoss;
 use App\Filament\Pages\StoreEvaluation;
 use App\Filament\Resources\AdCostResource;
 use App\Filament\Resources\AdCostResource\Pages\ListAdCosts;
+use App\Filament\Resources\CommissionResource\Pages\ListCommissions;
 use App\Filament\Resources\GoogleAdsAccountResource\Pages\ListGoogleAdsAccounts;
 use App\Filament\Resources\GoogleAdsCampaignResource;
 use App\Filament\Resources\GoogleAdsCampaignResource\Pages\ListGoogleAdsCampaigns;
@@ -48,6 +49,15 @@ class PanelSmokeTest extends TestCase
 
         foreach ([ListGoogleAdsCampaigns::class, ListAdCosts::class, ProfitLoss::class] as $component) {
             $this->assertSame(50, Livewire::test($component)->instance()->getTableRecordsPerPage());
+        }
+    }
+
+    public function test_tables_apply_filters_as_soon_as_they_change(): void
+    {
+        $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());
+
+        foreach ([ListCommissions::class, ListAdCosts::class, ProfitLoss::class] as $component) {
+            $this->assertFalse(Livewire::test($component)->instance()->getTable()->hasDeferredFilters());
         }
     }
 
@@ -344,10 +354,8 @@ class PanelSmokeTest extends TestCase
         }
 
         $commissions = (float) Commission::query()->where('status', '!=', CommissionStatus::Rejected)->sum('amount_usd');
-        $approved = (float) Commission::query()->whereIn('status', [
-            CommissionStatus::Approved,
-            CommissionStatus::Paid,
-        ])->sum('amount_usd');
+        $approved = (float) Commission::query()->where('status', CommissionStatus::Approved)->sum('amount_usd');
+        $paid = (float) Commission::query()->where('status', CommissionStatus::Paid)->sum('amount_usd');
         $payments = (float) Payment::query()->sum('amount_usd');
         $ads = (float) AdCost::query()->sum('cost_usd');
 
@@ -355,7 +363,7 @@ class PanelSmokeTest extends TestCase
             ->test(ProfitLoss::class)
             ->assertSet('selectedPeriod', 'all')
             ->assertSee('Hoa hồng đã duyệt')
-            ->assertTableColumnSummarySet('estimated_profit', 'total', round($approved - $ads, 2))
+            ->assertTableColumnSummarySet('estimated_profit', 'total', round($approved + $paid - $ads, 2))
             ->assertTableColumnSummarySet('actual_profit', 'total', round($payments - $ads, 2));
 
         Livewire::withQueryParams(['period' => 'all'])
@@ -364,7 +372,7 @@ class PanelSmokeTest extends TestCase
             ->assertTableColumnSummarySet('profit', 'total', round($commissions - $ads, 2));
     }
 
-    public function test_profit_loss_estimated_profit_and_roi_use_approved_commissions(): void
+    public function test_profit_loss_estimated_profit_and_roi_use_approved_and_paid_commissions(): void
     {
         $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());
 
@@ -407,7 +415,7 @@ class PanelSmokeTest extends TestCase
         Livewire::withQueryParams(['period' => 'all'])
             ->test(ProfitLoss::class)
             ->assertSet('selectedPeriod', 'all')
-            ->assertTableColumnStateSet('approved_usd', 70.0, $store)
+            ->assertTableColumnStateSet('approved_usd', 50.0, $store)
             ->assertTableColumnStateSet('estimated_profit', 45.0, $store)
             ->assertTableColumnStateSet('roi', '180.0%', $store);
     }

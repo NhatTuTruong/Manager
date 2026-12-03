@@ -51,6 +51,7 @@ body,
 .fi-body {
     background: var(--aff-bg);
     color: var(--aff-ink);
+    overflow-y: scroll;
 }
 
 .fi-sidebar {
@@ -247,6 +248,10 @@ body > .fi-dropdown-panel {
     overflow: visible;
 }
 
+.fi-wi-stats-overview .fi-section-header {
+    padding: 1.35rem 1.5rem 0.9rem !important;
+}
+
 .fi-ta-ctn {
     overflow: visible !important;
     isolation: isolate;
@@ -275,7 +280,7 @@ body > .fi-dropdown-panel {
 .fi-ta-ctn .fi-dropdown-panel {
     z-index: 60;
     max-height: min(70vh, 36rem);
-    overflow-y: auto;
+    overflow: visible;
 }
 
 .fi-ta-header-toolbar,
@@ -368,8 +373,36 @@ body > .fi-dropdown-panel {
 
 .fi-input-wrp,
 .fi-select-wrp,
-.fi-textarea-wrp {
+.fi-textarea-wrp,
+.fi-fo-textarea,
+.fi-fo-file-upload .filepond--root,
+.fi-fo-file-upload .filepond--panel-root {
     border-radius: 0.8rem !important;
+}
+
+.fi-input-wrp:not(:has(.aff-select)):not(:has(select)):not(:has(.fi-select-input)),
+.fi-textarea-wrp {
+    overflow: hidden !important;
+}
+
+.fi-input,
+.fi-select-input,
+.fi-textarea,
+.fi-input-wrp input,
+.fi-input-wrp textarea,
+.fi-textarea-wrp textarea,
+.fi-fo-textarea textarea {
+    border-radius: inherit;
+}
+
+.fi-input:-webkit-autofill,
+.fi-input:-webkit-autofill:hover,
+.fi-input:-webkit-autofill:focus,
+.fi-input-wrp input:-webkit-autofill,
+.fi-input-wrp input:-webkit-autofill:hover,
+.fi-input-wrp input:-webkit-autofill:focus {
+    border-radius: inherit;
+    -webkit-box-shadow: 0 0 0 1000px #eef4fb inset;
 }
 
 .fi-badge {
@@ -663,6 +696,14 @@ body > .fi-dropdown-panel {
 .aff-report-table td {
     padding: 0.8rem 1.1rem;
     border-top: 1px solid #eef2f7;
+}
+
+.aff-report-table tfoot th {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 0.9rem;
+    color: #0f172a;
+    border-top: 1px solid #e2e8f0;
 }
 
 @media (max-width: 900px) {
@@ -1056,6 +1097,7 @@ select:not(.aff-select__native) {
     -webkit-appearance: none;
     cursor: pointer;
     padding-inline-end: 2rem;
+    border-radius: 0.8rem;
     background-color: #fff;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2364748b'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z' clip-rule='evenodd'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
@@ -1067,8 +1109,9 @@ select:not(.aff-select__native) {
     position: fixed !important;
     z-index: 200 !important;
     box-sizing: border-box;
-    max-height: min(18rem, calc(100vh - 16px));
+    max-height: min(18rem, calc(100dvh - 7rem));
     overflow: auto;
+    overscroll-behavior: contain;
     padding: 0.3rem;
     border: 1px solid #e2e8f0;
     border-radius: 0.8rem;
@@ -1115,11 +1158,24 @@ select:not(.aff-select__native) {
     opacity: 0.45;
 }
 
+.fi-fo-repeater-item-header-label {
+    min-width: 0;
+    flex: 1 1 auto;
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--aff-navy);
+    white-space: normal;
+}
+
 .fi-select-wrp,
-.fi-input-wrp,
 .fi-fo-select,
+.fi-fo-select-wrp,
 .fi-section-content,
-.fi-sc {
+.fi-sc,
+.fi-input-wrp:has(.aff-select),
+.fi-input-wrp:has(select),
+.fi-input-wrp:has(.fi-select-input) {
     overflow: visible !important;
 }
 

@@ -34,6 +34,21 @@ class Currency extends Model
         return array_keys(array_diff_key(self::STORE_OPTIONS, ['USD' => true, 'VND' => true]));
     }
 
+    public static function codeFromStore(mixed $store): string
+    {
+        $code = null;
+
+        if ($store instanceof Store) {
+            $code = $store->getAttribute('currency');
+        } elseif (filled($store) && is_numeric($store)) {
+            $code = Store::query()->whereKey($store)->value('currency');
+        }
+
+        $code = strtoupper(trim((string) $code));
+
+        return isset(self::STORE_OPTIONS[$code]) ? $code : 'USD';
+    }
+
     protected $fillable = [
         'code',
         'name',
