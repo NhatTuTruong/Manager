@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\CommissionStatus;
 use App\Models\Concerns\BelongsToOwner;
 use App\Services\CurrencyConverter;
+use App\Services\PaymentCommissionAllocator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,7 @@ class Commission extends Model
 
     protected $fillable = [
         'store_id',
+        'payment_id',
         'occurred_on',
         'period_month',
         'amount',
@@ -31,6 +33,7 @@ class Commission extends Model
     {
         return [
             'occurred_on' => 'date',
+            'payment_id' => 'integer',
             'amount' => 'decimal:2',
             'amount_usd' => 'decimal:2',
             'status' => CommissionStatus::class,
@@ -64,16 +67,25 @@ class Commission extends Model
                 (int) $commission->store_id,
                 $commission->getOriginal('store_id'),
             );
+
+            app(PaymentCommissionAllocator::class)->reconcileAfterSave($commission);
         });
 
         static::deleted(function (Commission $commission): void {
             Store::syncOrderDatesFromCommissions((int) $commission->store_id);
+
+            app(PaymentCommissionAllocator::class)->reconcileAfterDelete($commission);
         });
     }
 
     public function store(): BelongsTo
     {
         return $this->belongsTo(Store::class);
+    }
+
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(Payment::class);
     }
 
     /**

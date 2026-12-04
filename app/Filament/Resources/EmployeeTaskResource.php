@@ -10,6 +10,7 @@ use App\Filament\Resources\EmployeeTaskResource\Pages;
 use App\Models\EmployeeTask;
 use App\Models\Store;
 use App\Models\User;
+use App\Support\StoreNameDisplay;
 use App\Support\Tenancy;
 use BackedEnum;
 use Filament\Actions\BulkAction;
@@ -98,10 +99,12 @@ class EmployeeTaskResource extends Resource
             ->columns([
                 UserStackColumn::assignee(),
                 TextColumn::make('title')->label('Công việc')->searchable()->limit(60),
-                TextColumn::make('stores.name')->label('Store')
-                    ->listWithLineBreaks()
-                    ->limitList(3)
-                    ->placeholder('—'),
+                StoreNameDisplay::column(
+                    TextColumn::make('stores.name')->label('Store')
+                        ->listWithLineBreaks()
+                        ->limitList(3)
+                        ->placeholder('—'),
+                ),
                 TextColumn::make('status')->label('Trạng thái')->badge(),
                 TextColumn::make('due_at')->label('Hạn')->dateTime('d/m/Y H:i')->sortable()->placeholder('—')
                     ->color(fn (EmployeeTask $record): ?string => $record->isOverdue() ? 'danger' : null)

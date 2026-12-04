@@ -8,6 +8,7 @@ use App\Filament\Filters\StoreMappingFilter;
 use App\Filament\Resources\GoogleAdsCampaignResource\Pages;
 use App\Models\GoogleAdsCampaign;
 use App\Support\Money;
+use App\Support\StoreNameDisplay;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -75,7 +76,7 @@ class GoogleAdsCampaignResource extends Resource
             ->columns([
                 TextColumn::make('name')->label('Tên Campaign')->searchable(),
                 TextColumn::make('account.name')->label('Tài khoản Google Ads'),
-                TextColumn::make('store.name')->label('Store')->placeholder('Chưa gắn Store')->badge(),
+                StoreNameDisplay::column(TextColumn::make('store.name')->label('Store')->placeholder('Chưa gắn Store')->badge()),
                 TextColumn::make('budget_usd')
                     ->label('Ngân sách')
                     ->formatStateUsing(Money::formatter())

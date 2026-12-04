@@ -7,6 +7,7 @@ use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Filament\Resources\StoreAssignmentResource\Pages;
 use App\Models\StoreAssignment;
 use App\Models\User;
+use App\Support\StoreNameDisplay;
 use BackedEnum;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -96,7 +97,7 @@ class StoreAssignmentResource extends Resource
                         ->groupBy('store_id'));
             })
             ->columns([
-                TextColumn::make('store.name')->label('Store')->searchable()->sortable(),
+                StoreNameDisplay::column(TextColumn::make('store.name')->label('Store')->searchable()->sortable()),
                 TextColumn::make('is_active')
                     ->label('Trạng thái')
                     ->badge()

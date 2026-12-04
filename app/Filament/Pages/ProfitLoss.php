@@ -11,6 +11,7 @@ use App\Filament\Resources\StoreResource;
 use App\Models\Store;
 use App\Support\CsvDownload;
 use App\Support\Money;
+use App\Support\StoreNameDisplay;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -23,6 +24,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -43,6 +45,13 @@ class ProfitLoss extends Page implements HasTable
     protected static ?string $title = 'Doanh thu';
 
     protected static ?int $navigationSort = 1;
+
+    public function mount(): void
+    {
+        if (blank($this->tableSort)) {
+            $this->tableSort = 'actual_profit:desc';
+        }
+    }
 
     public function content(Schema $schema): Schema
     {
@@ -158,10 +167,12 @@ class ProfitLoss extends Page implements HasTable
                     ->withSum(['adCosts as ads_usd' => fn ($query) => $this->applyPeriodFilter($query->withoutDuplicateConnections(), 'period_date')], 'cost_usd')
             )
             ->columns([
-                TextColumn::make('name')
-                    ->label('Store')
-                    ->searchable()
-                    ->url(fn (Store $record) => StoreResource::getUrl('edit', ['record' => $record])),
+                StoreNameDisplay::column(
+                    TextColumn::make('name')
+                        ->label('Store')
+                        ->searchable()
+                        ->url(fn (Store $record) => StoreResource::getUrl('edit', ['record' => $record])),
+                ),
                 TextColumn::make('commissions_usd')->label('Hoa hồng ghi nhận')->formatStateUsing(Money::formatter())->sortable()
                     ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),
                 TextColumn::make('approved_usd')->label('Hoa hồng đã duyệt')->formatStateUsing(Money::formatter())->sortable()
@@ -174,18 +185,21 @@ class ProfitLoss extends Page implements HasTable
                     ->label('Còn phải nhận')
                     ->state(fn (Store $record): float => (float) $record->commissions_usd - (float) $record->payments_usd)
                     ->formatStateUsing(Money::formatter())
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $this->sortBySql($query, 'COALESCE(commissions_usd, 0) - COALESCE(payments_usd, 0)', $direction))
                     ->color(fn (Store $record): string => ((float) $record->commissions_usd - (float) $record->payments_usd) >= 0 ? 'warning' : 'success')
                     ->summarize($this->remainingSummary()),
                 TextColumn::make('estimated_profit')
                     ->label('LN tạm tính')
                     ->state(fn (Store $record): float => $this->estimatedProfit($record))
                     ->formatStateUsing(Money::formatter())
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $this->sortBySql($query, 'COALESCE(approved_usd, 0) + COALESCE(paid_commissions_usd, 0) - COALESCE(ads_usd, 0)', $direction))
                     ->color(fn (Store $record): string => $this->estimatedProfit($record) >= 0 ? 'success' : 'danger')
                     ->summarize($this->estimatedProfitSummary()),
                 TextColumn::make('actual_profit')
                     ->label('LN thực tế')
                     ->state(fn (Store $record): float => (float) $record->payments_usd - (float) $record->ads_usd)
                     ->formatStateUsing(Money::formatter())
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $this->sortBySql($query, 'COALESCE(payments_usd, 0) - COALESCE(ads_usd, 0)', $direction))
                     ->color(fn (Store $record): string => ((float) $record->payments_usd - (float) $record->ads_usd) >= 0 ? 'success' : 'danger')
                     ->summarize($this->profitSummary('payments_usd')),
                 TextColumn::make('roi')
@@ -199,6 +213,13 @@ class ProfitLoss extends Page implements HasTable
                         $roi = (($this->estimatedProfit($record)) / $ads) * 100;
 
                         return number_format($roi, 1).'%';
+                    })
+                    ->sortable(query: function (Builder $query, string $direction): Builder {
+                        $direction = $direction === 'desc' ? 'desc' : 'asc';
+
+                        return $query
+                            ->orderByRaw('CASE WHEN COALESCE(ads_usd, 0) > 0 THEN 0 ELSE 1 END asc')
+                            ->orderByRaw('CASE WHEN COALESCE(ads_usd, 0) > 0 THEN (COALESCE(approved_usd, 0) + COALESCE(paid_commissions_usd, 0) - COALESCE(ads_usd, 0)) / ads_usd END '.$direction);
                     }),
                 TextColumn::make('evaluation_status')
                     ->label('Đánh giá')
@@ -206,9 +227,20 @@ class ProfitLoss extends Page implements HasTable
                     ->state(fn (Store $record): EvaluationStatus => EvaluationStatus::fromAmounts(
                         (float) $record->commissions_usd,
                         (float) $record->ads_usd,
-                    )),
+                    ))
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $this->sortBySql($query, <<<'SQL'
+                        CASE
+                            WHEN COALESCE(ads_usd, 0) <= 0 AND COALESCE(commissions_usd, 0) > 0 THEN 6
+                            WHEN COALESCE(ads_usd, 0) <= 0 THEN 1
+                            WHEN COALESCE(commissions_usd, 0) / ads_usd >= 3 THEN 6
+                            WHEN COALESCE(commissions_usd, 0) / ads_usd >= 2 THEN 5
+                            WHEN COALESCE(commissions_usd, 0) / ads_usd >= 1.5 THEN 4
+                            WHEN COALESCE(commissions_usd, 0) / ads_usd >= 1 THEN 3
+                            ELSE 2
+                        END
+                        SQL, $direction)),
             ])
-            ->defaultSort('name')
+            ->defaultSort('actual_profit', 'desc')
             ->paginated([10, 25, 50, 100]);
     }
 
@@ -242,5 +274,12 @@ class ProfitLoss extends Page implements HasTable
     private function estimatedProfit(Store $record): float
     {
         return round((float) $record->approved_usd + (float) $record->paid_commissions_usd - (float) $record->ads_usd, 2);
+    }
+
+    private function sortBySql(Builder $query, string $expression, string $direction): Builder
+    {
+        $direction = $direction === 'desc' ? 'desc' : 'asc';
+
+        return $query->orderByRaw($expression.' '.$direction);
     }
 }

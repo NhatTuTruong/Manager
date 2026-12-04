@@ -419,4 +419,74 @@ class PanelSmokeTest extends TestCase
             ->assertTableColumnStateSet('estimated_profit', 45.0, $store)
             ->assertTableColumnStateSet('roi', '180.0%', $store);
     }
+
+    public function test_profit_loss_table_sorts_calculated_columns_and_defaults_to_actual_profit_desc(): void
+    {
+        $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());
+
+        $high = $this->profitLossStore('SortPL High', payment: 300, ads: 10, approved: 40);
+        $mid = $this->profitLossStore('SortPL Mid', payment: 80, ads: 30, approved: 20, paid: 20);
+        $low = $this->profitLossStore('SortPL Low', payment: 10, ads: 50, approved: 5, pending: 10);
+        $fresh = $this->profitLossStore('SortPL New');
+
+        Livewire::withQueryParams(['period' => 'all'])
+            ->test(ProfitLoss::class)
+            ->assertSet('tableSort', 'actual_profit:desc')
+            ->searchTable('SortPL')
+            ->assertCanSeeTableRecords([$high, $mid, $fresh, $low], inOrder: true)
+            ->sortTable('remaining_receivable', 'asc')
+            ->assertCanSeeTableRecords([$high, $mid, $fresh, $low], inOrder: true)
+            ->sortTable('estimated_profit', 'desc')
+            ->assertCanSeeTableRecords([$high, $mid, $fresh, $low], inOrder: true)
+            ->sortTable('roi', 'desc')
+            ->assertCanSeeTableRecords([$high, $mid, $low, $fresh], inOrder: true)
+            ->sortTable('evaluation_status', 'desc')
+            ->assertCanSeeTableRecords([$high, $mid, $low, $fresh], inOrder: true);
+    }
+
+    private function profitLossStore(
+        string $name,
+        float $payment = 0,
+        float $ads = 0,
+        float $approved = 0,
+        float $paid = 0,
+        float $pending = 0,
+    ): Store {
+        $store = Store::query()->create(['name' => $name]);
+        $today = now()->toDateString();
+
+        if ($payment > 0) {
+            Payment::query()->create([
+                'store_id' => $store->id,
+                'paid_on' => $today,
+                'amount' => $payment,
+                'currency' => 'USD',
+            ]);
+        }
+
+        if ($ads > 0) {
+            AdCost::query()->create([
+                'store_id' => $store->id,
+                'period_date' => $today,
+                'cost' => $ads,
+                'currency' => 'USD',
+            ]);
+        }
+
+        foreach ([[CommissionStatus::Approved, $approved], [CommissionStatus::Paid, $paid], [CommissionStatus::Pending, $pending]] as [$status, $amount]) {
+            if ($amount <= 0) {
+                continue;
+            }
+
+            Commission::query()->create([
+                'store_id' => $store->id,
+                'occurred_on' => $today,
+                'amount' => $amount,
+                'currency' => 'USD',
+                'status' => $status,
+            ]);
+        }
+
+        return $store;
+    }
 }

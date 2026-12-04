@@ -4,10 +4,12 @@ namespace App\Filament\Pages;
 
 use App\Enums\NavGroup;
 use App\Enums\StoreStatus;
+use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Filament\Resources\StoreResource;
 use App\Models\AppSetting;
 use App\Models\Store;
 use App\Support\Money;
+use App\Support\StoreNameDisplay;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -23,8 +25,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class NoOrders extends Page implements HasTable
 {
+    use ChecksSidebarPermission;
     use InteractsWithTable;
-    use \App\Filament\Concerns\ChecksSidebarPermission;
 
     protected static ?string $permissionKey = 'no_orders';
 
@@ -63,7 +65,7 @@ class NoOrders extends Page implements HasTable
                     })
             )
             ->columns([
-                TextColumn::make('name')->label('Store')->searchable()->url(fn (Store $record) => StoreResource::getUrl('edit', ['record' => $record])),
+                StoreNameDisplay::column(TextColumn::make('name')->label('Store')->searchable()->url(fn (Store $record) => StoreResource::getUrl('edit', ['record' => $record]))),
                 TextColumn::make('status')->label('Trạng thái')->badge(),
                 TextColumn::make('last_order_at')->date('d/m/Y')->placeholder('Chưa có đơn'),
                 TextColumn::make('days_without')

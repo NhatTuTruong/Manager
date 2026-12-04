@@ -10,15 +10,16 @@ use App\Filament\Resources\AdCostResource\Pages;
 use App\Models\AdCost;
 use App\Models\GoogleAdsAccount;
 use App\Support\Money;
+use App\Support\StoreNameDisplay;
 use BackedEnum;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
-use Filament\Notifications\Notification;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -37,6 +38,7 @@ class AdCostResource extends Resource
     protected static ?string $model = AdCost::class;
 
     protected static ?string $permissionKey = 'ad_costs';
+
     protected static ?string $navigationLabel = 'Chi phí Ads';
 
     protected static ?string $modelLabel = 'chi phí Ads';
@@ -73,7 +75,7 @@ class AdCostResource extends Resource
     {
         return $table
             ->columns([
-                TextColumn::make('store.name')->label('Store')->searchable()->sortable(),
+                StoreNameDisplay::column(TextColumn::make('store.name')->label('Store')->searchable()->sortable()),
                 TextColumn::make('campaign.account.name')->label('Tài khoản Google Ads')->placeholder('—')->searchable(),
                 TextColumn::make('campaign.name')->label('Campaign')->placeholder('—'),
                 TextColumn::make('period_date')->label('Ngày')->date('d/m/Y')->sortable(),

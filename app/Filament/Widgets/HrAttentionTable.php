@@ -7,6 +7,7 @@ use App\Filament\Resources\EmployeeTaskResource;
 use App\Filament\Resources\WorkScheduleResource;
 use App\Models\EmployeeTask;
 use App\Models\User;
+use App\Support\StoreNameDisplay;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
@@ -38,10 +39,12 @@ class HrAttentionTable extends TableWidget
             ->columns([
                 UserStackColumn::assignee()->visible(fn (): bool => $isAdmin),
                 TextColumn::make('title')->label('Công việc')->searchable()->limit(60),
-                TextColumn::make('stores.name')->label('Store')
-                    ->listWithLineBreaks()
-                    ->limitList(2)
-                    ->placeholder('—'),
+                StoreNameDisplay::column(
+                    TextColumn::make('stores.name')->label('Store')
+                        ->listWithLineBreaks()
+                        ->limitList(2)
+                        ->placeholder('—'),
+                ),
                 TextColumn::make('due_at')->label('Hạn')->dateTime('d/m/Y H:i')->sortable()->placeholder('—')
                     ->color(fn (EmployeeTask $record): ?string => $record->isOverdue() ? 'danger' : 'warning')
                     ->description(fn (EmployeeTask $record): ?string => $record->overdueLabel(), position: 'below'),

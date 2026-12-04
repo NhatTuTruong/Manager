@@ -3,12 +3,15 @@
 namespace App\Filament\Resources\PaymentResource\Pages;
 
 use App\Filament\Resources\PaymentResource;
+use App\Filament\Resources\PaymentResource\Concerns\SelectsPaymentCommissions;
 use App\Support\PaymentCommissionBalance;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditPayment extends EditRecord
 {
+    use SelectsPaymentCommissions;
+
     protected static string $resource = PaymentResource::class;
 
     protected function getHeaderActions(): array
@@ -19,7 +22,7 @@ class EditPayment extends EditRecord
     /**
      * @var list<array<string, mixed>>
      */
-    private array $periodRows = [];
+    protected array $periodRows = [];
 
     protected function afterValidate(): void
     {
@@ -54,5 +57,6 @@ class EditPayment extends EditRecord
     protected function afterSave(): void
     {
         $this->getRecord()->syncPeriods($this->periodRows);
+        $this->attachSelectedCommissions();
     }
 }

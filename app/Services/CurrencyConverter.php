@@ -26,6 +26,30 @@ class CurrencyConverter
         return round($amount * $rate, 2);
     }
 
+    public function convert(float $amount, string $from, string $to): float
+    {
+        $from = strtoupper($from);
+        $to = strtoupper($to);
+
+        if ($from === $to) {
+            return round($amount, 2);
+        }
+
+        $usd = $this->toUsd($amount, $from);
+
+        if ($to === 'USD') {
+            return $usd;
+        }
+
+        $rate = $this->rate($to);
+
+        if ($rate <= 0) {
+            return $usd;
+        }
+
+        return round($usd / $rate, 2);
+    }
+
     /**
      * Value of one unit of the given currency in USD.
      */

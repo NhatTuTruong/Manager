@@ -9,6 +9,7 @@ use App\Filament\Resources\StoreResource;
 use App\Models\Store;
 use App\Services\StoreEvaluator;
 use App\Support\Money;
+use App\Support\StoreNameDisplay;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -83,7 +84,7 @@ class StoreEvaluation extends Page implements HasTable
                         (float) $record->commissions_usd,
                         (float) $record->ads_usd,
                     )),
-                TextColumn::make('name')->label('Store')->searchable()->url(fn (Store $record) => StoreResource::getUrl('edit', ['record' => $record])),
+                StoreNameDisplay::column(TextColumn::make('name')->label('Store')->searchable()->url(fn (Store $record) => StoreResource::getUrl('edit', ['record' => $record]))),
                 TextColumn::make('commission_ads_ratio')
                     ->label('Hoa hồng / Ads')
                     ->state(function (Store $record): ?float {

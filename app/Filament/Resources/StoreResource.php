@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Services\PaymentReminderService;
 use App\Services\StoreMetricsService;
 use App\Support\Money;
+use App\Support\StoreNameDisplay;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -233,7 +234,7 @@ class StoreResource extends Resource
     {
         return $table
             ->columns([
-                TextColumn::make('name')->label('Tên Store')->searchable()->sortable()->weight('medium'),
+                StoreNameDisplay::column(TextColumn::make('name')->label('Tên Store')->searchable()->sortable()->weight('medium')),
                 TextColumn::make('network.name')->label('Mạng lưới')->badge()->placeholder('—'),
                 TextColumn::make('status')->label('Trạng thái')->badge(),
                 TextColumn::make('evaluation_status')

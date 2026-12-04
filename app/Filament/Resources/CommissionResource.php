@@ -10,6 +10,7 @@ use App\Models\Commission;
 use App\Models\Currency;
 use App\Support\DisplayCurrency;
 use App\Support\Money;
+use App\Support\StoreNameDisplay;
 use BackedEnum;
 use Closure;
 use Filament\Actions\BulkAction;
@@ -87,9 +88,8 @@ class CommissionResource extends Resource
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->withCumulative())
             ->columns([
-                TextColumn::make('store.name')->label('Store')->searchable()->sortable(),
+                StoreNameDisplay::column(TextColumn::make('store.name')->label('Store')->searchable()->sortable()),
                 TextColumn::make('occurred_on')->label('Ngày phát sinh')->date('d/m/Y')->sortable(),
-                TextColumn::make('period_month')->label('Tháng'),
                 TextColumn::make('amount')->label('Số tiền')->money(fn ($record) => $record->currency),
                 TextColumn::make('amount_usd')->formatStateUsing(Money::formatter())->sortable()->label(fn (): string => DisplayCurrency::current())
                     ->summarize(Sum::make()->label('Tổng')->formatStateUsing(Money::formatter())),

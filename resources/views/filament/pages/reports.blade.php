@@ -65,7 +65,7 @@
             <tbody>
                 @foreach ($stores as $row)
                     <tr>
-                        <td>{{ $row['store']->name }}</td>
+                        <td @if (mb_strlen($row['store']->name) > 25) title="{{ $row['store']->name }}" @endif>{{ \App\Support\StoreNameDisplay::shorten($row['store']->name) }}</td>
                         <td>{{ \App\Support\Money::usd($row['commissions_usd']) }}</td>
                         <td>{{ \App\Support\Money::usd($row['payments_usd']) }}</td>
                         <td>{{ \App\Support\Money::usd($row['unpaid_usd']) }}</td>

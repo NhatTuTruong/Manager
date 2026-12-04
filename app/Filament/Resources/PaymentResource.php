@@ -12,6 +12,7 @@ use App\Models\PaymentPeriod;
 use App\Support\DisplayCurrency;
 use App\Support\Money;
 use App\Support\PaymentCommissionBalance;
+use App\Support\StoreNameDisplay;
 use BackedEnum;
 use Closure;
 use Filament\Actions\BulkActionGroup;
@@ -28,6 +29,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Summarizers\Sum;
@@ -57,28 +59,62 @@ class PaymentResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->components([
-            Section::make()->columns(2)->schema([
-                Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload()->required()->live()
-                    ->afterStateUpdated(function (mixed $state, Set $set): void {
-                        $set('currency', Currency::codeFromStore($state));
-                    }),
-                DatePicker::make('paid_on')->label('Ngày nhận')->required()->native(false)->displayFormat('d/m/Y')->default(now()),
-                Select::make('currency')->label('Tiền tệ')->options(Currency::STORE_OPTIONS)->default('USD')->live(),
-                Select::make('method')->label('Phương thức')->options(PaymentMethod::class),
-                TextInput::make('reference')->label('Mã tham chiếu'),
-                static::periodsRepeater()->columnSpanFull(),
-                FileUpload::make('receipt_path')->label('Chứng từ')->directory('receipts')->downloadable()->columnSpanFull(),
-                Textarea::make('notes')->label('Ghi chú')->columnSpanFull(),
-            ]),
-        ]);
+        return $schema
+            ->columns(['default' => 1, 'lg' => 2])
+            ->components([
+                Section::make('Thông tin thanh toán')->columns(2)->schema([
+                    Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload()->required()->live()
+                        ->afterStateUpdated(function (mixed $state, Set $set, mixed $livewire): void {
+                            $set('currency', Currency::codeFromStore($state));
+
+                            if (is_object($livewire) && method_exists($livewire, 'refreshPaymentCommissionSelection')) {
+                                $livewire->refreshPaymentCommissionSelection(storeChanged: true);
+                            }
+                        }),
+                    DatePicker::make('paid_on')->label('Ngày nhận')->required()->native(false)->displayFormat('d/m/Y')->default(now()),
+                    Select::make('currency')->label('Tiền tệ')->options(Currency::STORE_OPTIONS)->default('USD')->live()
+                        ->afterStateUpdated(function (mixed $livewire): void {
+                            if (is_object($livewire) && method_exists($livewire, 'refreshPaymentCommissionSelection')) {
+                                $livewire->refreshPaymentCommissionSelection();
+                            }
+                        }),
+                    Select::make('method')->label('Phương thức')->options(PaymentMethod::class),
+                    TextInput::make('reference')->label('Mã tham chiếu'),
+                    static::periodsRepeater()->columnSpanFull(),
+                    FileUpload::make('receipt_path')->label('Chứng từ')->directory('receipts')->downloadable()->columnSpanFull(),
+                    Textarea::make('notes')->label('Ghi chú')->columnSpanFull(),
+                ]),
+                Section::make('Hoa hồng đã duyệt')
+                    ->description('Chọn hoa hồng của tháng thanh toán. Số tiền tháng bằng tổng các hoa hồng được chọn. Khi lưu, các hoa hồng đó chuyển sang Đã thanh toán.')
+                    ->extraAttributes(['class' => 'aff-pay-comm-section'])
+                    ->schema([
+                        View::make('filament.forms.payment-commission-picker')
+                            ->viewData(function (mixed $livewire): array {
+                                if (! is_object($livewire) || ! method_exists($livewire, 'paymentCommissionPickerViewData')) {
+                                    return [
+                                        'ready' => false,
+                                        'reason' => 'store',
+                                        'commissions' => collect(),
+                                        'selectedIds' => [],
+                                        'selectedCount' => 0,
+                                        'payableCount' => 0,
+                                        'selectedTotal' => '$0.00',
+                                        'page' => 1,
+                                        'lastPage' => 1,
+                                    ];
+                                }
+
+                                return $livewire->paymentCommissionPickerViewData();
+                            }),
+                    ]),
+            ]);
     }
 
     public static function table(Table $table): Table
     {
         return $table
             ->columns([
-                TextColumn::make('store.name')->label('Store')->searchable()->sortable(),
+                StoreNameDisplay::column(TextColumn::make('store.name')->label('Store')->searchable()->sortable()),
                 TextColumn::make('paid_on')->label('Ngày nhận')->date('d/m/Y')->sortable(),
                 TextColumn::make('amount')->label('Số tiền')->money(fn ($record) => $record->currency),
                 TextColumn::make('amount_usd')->formatStateUsing(Money::formatter())->label(fn (): string => DisplayCurrency::current())->sortable()
@@ -131,18 +167,33 @@ class PaymentResource extends Resource
                     ->live()
                     ->native(false)
                     ->disableOptionsWhenSelectedInSiblingRepeaterItems()
-                    ->distinct(),
+                    ->distinct()
+                    ->afterStateUpdated(function (mixed $livewire): void {
+                        if (is_object($livewire) && method_exists($livewire, 'refreshPaymentCommissionSelection')) {
+                            $livewire->refreshPaymentCommissionSelection();
+                        }
+                    }),
                 TextInput::make('amount')
                     ->label('Số tiền tháng')
                     ->numeric()
                     ->required()
                     ->minValue(0)
                     ->prefix('$')
-                    ->helperText(function (Get $get, mixed $livewire) use ($storeId): ?string {
-                        return PaymentCommissionBalance::monthHelperText(
+                    ->readOnly(fn (mixed $livewire): bool => is_object($livewire)
+                        && isset($livewire->selectedCommissionIds)
+                        && $livewire->selectedCommissionIds !== [])
+                    ->helperText(function (Get $get, mixed $livewire) use ($storeId, $exceptPaymentId): ?string {
+                        $text = PaymentCommissionBalance::monthHelperText(
                             static::resolvedStoreId($get, $storeId, $livewire),
                             $get('period_month'),
+                            static::resolvedExceptPaymentId($livewire, $exceptPaymentId),
                         );
+
+                        if ($text === null) {
+                            return null;
+                        }
+
+                        return $text.' Chọn hoa hồng bên phải để điền đúng tổng đó.';
                     }),
             ])
             ->columns(2)
@@ -156,7 +207,13 @@ class PaymentResource extends Resource
             ->minItems(1)
             ->reorderable(false)
             ->addActionLabel('+')
-            ->helperText('Chia khoản thanh toán cho từng tháng. Mặc định là tháng trước. Bấm + để thêm tháng.');
+            ->live()
+            ->afterStateUpdated(function (mixed $livewire): void {
+                if (is_object($livewire) && method_exists($livewire, 'refreshPaymentCommissionSelection')) {
+                    $livewire->refreshPaymentCommissionSelection();
+                }
+            })
+            ->helperText('Chia khoản thanh toán cho từng tháng. Mặc định là tháng trước. Chọn hoa hồng bên phải để điền số tiền đúng bằng tổng đã chọn. Bấm + để thêm tháng.');
     }
 
     public static function resolvedStoreId(Get $get, ?Closure $storeId = null, mixed $livewire = null): ?int

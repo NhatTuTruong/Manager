@@ -3,9 +3,11 @@
 namespace App\Filament\Pages;
 
 use App\Enums\NavGroup;
+use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Filament\Resources\StoreResource;
 use App\Models\Store;
 use App\Support\Money;
+use App\Support\StoreNameDisplay;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -20,8 +22,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class PaymentCalendar extends Page implements HasTable
 {
+    use ChecksSidebarPermission;
     use InteractsWithTable;
-    use \App\Filament\Concerns\ChecksSidebarPermission;
 
     protected static ?string $permissionKey = 'payment_calendar';
 
@@ -53,7 +55,7 @@ class PaymentCalendar extends Page implements HasTable
             )
             ->columns([
                 TextColumn::make('next_payment_date')->date('d/m/Y')->sortable()->label('Ngày dự kiến'),
-                TextColumn::make('name')->label('Store')->searchable()->url(fn (Store $record) => StoreResource::getUrl('edit', ['record' => $record])),
+                StoreNameDisplay::column(TextColumn::make('name')->label('Store')->searchable()->url(fn (Store $record) => StoreResource::getUrl('edit', ['record' => $record]))),
                 TextColumn::make('payment_term_days')->label('Net'),
                 TextColumn::make('outstanding')
                     ->label('Còn lại')

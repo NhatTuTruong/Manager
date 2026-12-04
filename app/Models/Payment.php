@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\PaymentMethod;
 use App\Models\Concerns\BelongsToOwner;
 use App\Services\CurrencyConverter;
+use App\Services\PaymentCommissionAllocator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -38,6 +39,10 @@ class Payment extends Model
 
     protected static function booted(): void
     {
+        static::deleting(function (Payment $payment): void {
+            app(PaymentCommissionAllocator::class)->releaseAll($payment);
+        });
+
         static::saving(function (Payment $payment): void {
             if ($payment->amount !== null) {
                 $payment->amount_usd = app(CurrencyConverter::class)
@@ -72,6 +77,11 @@ class Payment extends Model
     public function periods(): HasMany
     {
         return $this->hasMany(PaymentPeriod::class)->orderBy('period_month');
+    }
+
+    public function commissions(): HasMany
+    {
+        return $this->hasMany(Commission::class);
     }
 
     /**

@@ -3,17 +3,20 @@
 namespace App\Filament\Resources\PaymentResource\Pages;
 
 use App\Filament\Resources\PaymentResource;
+use App\Filament\Resources\PaymentResource\Concerns\SelectsPaymentCommissions;
 use App\Support\PaymentCommissionBalance;
 use Filament\Resources\Pages\CreateRecord;
 
 class CreatePayment extends CreateRecord
 {
+    use SelectsPaymentCommissions;
+
     protected static string $resource = PaymentResource::class;
 
     /**
      * @var list<array<string, mixed>>
      */
-    private array $periodRows = [];
+    protected array $periodRows = [];
 
     protected function afterValidate(): void
     {
@@ -34,5 +37,6 @@ class CreatePayment extends CreateRecord
     protected function afterCreate(): void
     {
         $this->getRecord()->syncPeriods($this->periodRows);
+        $this->attachSelectedCommissions();
     }
 }

@@ -12,6 +12,7 @@ use App\Filament\Pages\GmailConnection;
 use App\Filament\Resources\EmailLogResource\Pages;
 use App\Models\EmailLog;
 use App\Services\PaymentReminderService;
+use App\Support\StoreNameDisplay;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
@@ -57,7 +58,7 @@ class EmailLogResource extends Resource
     {
         return $table
             ->columns([
-                TextColumn::make('store.name')->label('Store')->placeholder('—')->searchable(),
+                StoreNameDisplay::column(TextColumn::make('store.name')->label('Store')->placeholder('—')->searchable()),
                 TextColumn::make('from_email')->label('Từ')->placeholder('—')->toggleable(),
                 TextColumn::make('to_email')->label('Người nhận')->searchable(),
                 TextColumn::make('subject')->label('Tiêu đề')->limit(40)->searchable(),

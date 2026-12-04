@@ -47,7 +47,7 @@ class PaymentCommissionBalance
         return $usd > self::remainingUsd($storeId, $exceptPaymentId);
     }
 
-    public static function approvedUsdForMonth(int $storeId, mixed $month): float
+    public static function approvedUsdForMonth(int $storeId, mixed $month, ?int $includePaymentId = null): float
     {
         if ($storeId < 1 || blank($month)) {
             return 0.0;
@@ -58,13 +58,22 @@ class PaymentCommissionBalance
 
         return round((float) Commission::query()
             ->where('store_id', $storeId)
-            ->where('status', CommissionStatus::Approved)
+            ->where(function ($query) use ($includePaymentId): void {
+                $query->where('status', CommissionStatus::Approved);
+
+                if ($includePaymentId !== null) {
+                    $query->orWhere(function ($query) use ($includePaymentId): void {
+                        $query->where('payment_id', $includePaymentId)
+                            ->where('status', CommissionStatus::Paid);
+                    });
+                }
+            })
             ->whereDate('occurred_on', '>=', $start)
             ->whereDate('occurred_on', '<=', $end)
             ->sum('amount_usd'), 2);
     }
 
-    public static function monthHelperText(?int $storeId, mixed $month): ?string
+    public static function monthHelperText(?int $storeId, mixed $month, ?int $includePaymentId = null): ?string
     {
         if ($storeId === null || $storeId < 1) {
             return 'Chọn Store để xem hoa hồng đã duyệt của tháng.';
@@ -76,7 +85,7 @@ class PaymentCommissionBalance
 
         $start = Carbon::parse((string) $month)->startOfMonth();
 
-        return 'Hoa hồng đã duyệt tháng '.$start->format('m/Y').': '.Money::usd(self::approvedUsdForMonth($storeId, $month));
+        return 'Hoa hồng đã duyệt tháng '.$start->format('m/Y').': '.Money::usd(self::approvedUsdForMonth($storeId, $month, $includePaymentId));
     }
 
     public static function helperText(?int $storeId, mixed $amount, ?string $currency, ?int $exceptPaymentId = null): ?string

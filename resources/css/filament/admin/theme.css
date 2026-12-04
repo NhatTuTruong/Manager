@@ -275,12 +275,19 @@ body > .fi-dropdown-panel {
     z-index: 50;
 }
 
-.fi-ta-filters-dropdown .fi-dropdown-panel,
-.fi-ta-col-manager-dropdown .fi-dropdown-panel,
+.fi-ta-filters-dropdown > .fi-dropdown-panel,
+.fi-ta-col-manager-dropdown > .fi-dropdown-panel,
 .fi-ta-ctn .fi-dropdown-panel {
     z-index: 60;
-    max-height: min(70vh, 36rem);
-    overflow: visible;
+}
+
+/* Danh sách option (bộ lọc, chọn Store, form) không kéo dài cả trang. */
+.fi-select-input .fi-dropdown-panel {
+    z-index: 80;
+    max-height: min(16rem, calc(100dvh - 8rem)) !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
 }
 
 .fi-ta-header-toolbar,
@@ -317,6 +324,25 @@ body > .fi-dropdown-panel {
 .fi-btn.fi-color-primary:hover,
 .fi-btn-primary:hover {
     background-color: var(--aff-navy-2) !important;
+    color: #ffffff !important;
+}
+
+.fi-btn.fi-color-primary:is(:hover, :focus-visible),
+.fi-btn.fi-color-primary:is(:hover, :focus-visible) .fi-icon,
+.fi-btn.fi-color-gray:not(.fi-outlined):is(:hover, :focus-visible),
+.fi-btn.fi-color-gray:not(.fi-outlined):is(:hover, :focus-visible) .fi-icon,
+.fi-btn:not([class*='fi-color-']):not(.fi-outlined):is(:hover, :focus-visible),
+.fi-btn:not([class*='fi-color-']):not(.fi-outlined):is(:hover, :focus-visible) .fi-icon,
+.fi-btn.fi-color-danger:not(.fi-outlined):is(:hover, :focus-visible),
+.fi-btn.fi-color-danger:not(.fi-outlined):is(:hover, :focus-visible) .fi-icon,
+a.fi-btn.fi-color-primary:is(:hover, :focus-visible),
+a.fi-btn.fi-color-primary:is(:hover, :focus-visible) .fi-icon,
+a.fi-btn.fi-color-gray:not(.fi-outlined):is(:hover, :focus-visible),
+a.fi-btn.fi-color-gray:not(.fi-outlined):is(:hover, :focus-visible) .fi-icon,
+a.fi-btn:not([class*='fi-color-']):not(.fi-outlined):is(:hover, :focus-visible),
+a.fi-btn:not([class*='fi-color-']):not(.fi-outlined):is(:hover, :focus-visible) .fi-icon,
+a.fi-btn.fi-color-danger:not(.fi-outlined):is(:hover, :focus-visible),
+a.fi-btn.fi-color-danger:not(.fi-outlined):is(:hover, :focus-visible) .fi-icon {
     color: #ffffff !important;
 }
 
@@ -1187,6 +1213,7 @@ select:not(.aff-select__native) {
 
 .fi-dropdown-list-item:hover,
 .fi-dropdown-list-item:focus,
+.fi-dropdown-list-item:focus-visible,
 .fi-dropdown-list-item[aria-selected='true'],
 .fi-dropdown-list-item.fi-selected,
 .fi-dropdown-list-item.fi-active,
@@ -1195,6 +1222,15 @@ select:not(.aff-select__native) {
 .fi-select-list [role='option']:hover,
 .fi-select-list [role='option'][aria-selected='true'] {
     background: var(--aff-navy) !important;
+    color: #f8fafc !important;
+}
+
+.fi-dropdown-list-item:is(:hover, :focus, :focus-visible, .fi-selected, .fi-active) .fi-dropdown-list-item-label,
+.fi-dropdown-list-item:is(:hover, :focus, :focus-visible, .fi-selected, .fi-active) > .fi-icon,
+.fi-dropdown-panel [role='option']:is(:hover, [aria-selected='true']),
+.fi-dropdown-panel [role='option']:is(:hover, [aria-selected='true']) *,
+.fi-select-list [role='option']:is(:hover, [aria-selected='true']),
+.fi-select-list [role='option']:is(:hover, [aria-selected='true']) * {
     color: #f8fafc !important;
 }
 
@@ -1657,4 +1693,121 @@ select:not(.aff-select__native) {
     .aff-mailbox-card__actions {
         width: 100%;
     }
+}
+
+@media (min-width: 1024px) {
+    .aff-pay-comm-section {
+        position: sticky;
+        top: 1rem;
+        align-self: start;
+    }
+}
+
+.aff-pay-comm__empty,
+.aff-pay-comm__bar p,
+.aff-pay-comm__meta,
+.aff-pay-comm__status,
+.aff-pay-comm__pager {
+    color: var(--aff-muted);
+    font-size: 0.85rem;
+    line-height: 1.45;
+}
+
+.aff-pay-comm__empty {
+    margin: 0;
+}
+
+.aff-pay-comm__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.85rem;
+}
+
+.aff-pay-comm__bar p {
+    margin: 0;
+    color: var(--aff-ink);
+    font-weight: 700;
+}
+
+.aff-pay-comm__actions,
+.aff-pay-comm__pager {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.aff-pay-comm__actions button,
+.aff-pay-comm__pager button {
+    border: 1px solid var(--aff-line);
+    border-radius: 0.6rem;
+    background: #fff;
+    color: var(--aff-navy);
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 0.35rem 0.7rem;
+    cursor: pointer;
+}
+
+.aff-pay-comm__actions button:disabled,
+.aff-pay-comm__pager button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.aff-pay-comm__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--aff-line);
+    border-radius: 0.85rem;
+    overflow: hidden;
+}
+
+.aff-pay-comm__row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.75rem 0.85rem;
+    border-bottom: 1px solid var(--aff-line);
+    cursor: pointer;
+}
+
+.aff-pay-comm__list li:last-child .aff-pay-comm__row {
+    border-bottom: 0;
+}
+
+.aff-pay-comm__row input {
+    margin-top: 0.2rem;
+    accent-color: var(--aff-navy);
+}
+
+.aff-pay-comm__main {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.aff-pay-comm__date,
+.aff-pay-comm__amount {
+    color: var(--aff-ink);
+    font-weight: 700;
+    font-size: 0.92rem;
+}
+
+.aff-pay-comm__side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.15rem;
+    text-align: right;
+}
+
+.aff-pay-comm__pager {
+    justify-content: flex-end;
+    margin-top: 0.85rem;
 }
