@@ -26,6 +26,70 @@ function isCompactViewport() {
     return window.matchMedia('(max-width: 719px)').matches;
 }
 
+function isMobileViewport() {
+    return window.matchMedia('(max-width: 639px)').matches;
+}
+
+function displayToIso(value) {
+    const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(value ?? '').trim());
+
+    return match ? `${match[3]}-${match[2]}-${match[1]}` : '';
+}
+
+function isoToDisplay(value) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? '').trim());
+
+    return match ? `${match[3]}/${match[2]}/${match[1]}` : '';
+}
+
+function bindNativePeriodRange(root, fromInput, untilInput) {
+    root.dataset.affBound = '1';
+    root.classList.add('aff-period-filter__range--native');
+
+    for (const input of [fromInput, untilInput]) {
+        const iso = displayToIso(input.value);
+
+        input.readOnly = false;
+        input.type = 'date';
+
+        if (iso !== '') {
+            input.value = iso;
+        }
+    }
+
+    const apply = () => {
+        const from = isoToDisplay(fromInput.value);
+        const until = isoToDisplay(untilInput.value);
+
+        if (from === '' || until === '') {
+            return;
+        }
+
+        const component = findLivewireComponent(root);
+        const result = component?.call('applyCustomPeriod', from, until);
+
+        if (! result || typeof result.then !== 'function') {
+            return;
+        }
+
+        result.then(() => {
+            const nextFrom = displayToIso(component.get('dateFrom'));
+            const nextUntil = displayToIso(component.get('dateUntil'));
+
+            if (nextFrom !== '') {
+                fromInput.value = nextFrom;
+            }
+
+            if (nextUntil !== '') {
+                untilInput.value = nextUntil;
+            }
+        });
+    };
+
+    fromInput.addEventListener('change', apply);
+    untilInput.addEventListener('change', apply);
+}
+
 function layoutOptions() {
     const compact = isCompactViewport();
 
@@ -143,6 +207,12 @@ function bindPeriodRangePickers() {
         }
 
         root.dataset.affBound = '1';
+
+        if (isMobileViewport()) {
+            bindNativePeriodRange(root, fromInput, untilInput);
+
+            return;
+        }
 
         const picker = new Litepicker({
             element: fromInput,

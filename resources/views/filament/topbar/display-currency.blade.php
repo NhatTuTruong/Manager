@@ -1,4 +1,4 @@
-<form method="POST" action="{{ route('display-currency.update') }}" class="aff-period-filter">
+<form method="POST" action="{{ route('display-currency.update') }}" class="aff-topbar-currency">
     @csrf
     <select
         name="currency"

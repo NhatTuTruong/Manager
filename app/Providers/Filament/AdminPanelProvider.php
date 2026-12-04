@@ -71,6 +71,10 @@ class AdminPanelProvider extends PanelProvider
                 fn (): View => view('filament.scripts.fonts'),
             )
             ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): View => view('filament.scripts.viewport'),
+            )
+            ->renderHook(
                 PanelsRenderHook::BODY_END,
                 fn (): View => view('filament.scripts.period-range'),
             )

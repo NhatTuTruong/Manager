@@ -82,10 +82,13 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Table::configureUsing(function (Table $table): void {
+            $onMobile = request()->cookie('aff_viewport') === 'mobile';
+
             $table
-                ->paginationPageOptions([10, 25, 50, 100])
-                ->defaultPaginationPageOption(50)
-                ->deferFilters(false);
+                ->paginationPageOptions($onMobile ? [20] : [10, 25, 50, 100])
+                ->defaultPaginationPageOption($onMobile ? 20 : 50)
+                ->deferFilters(false)
+                ->stackedOnMobile();
 
             $table->modifyUngroupedRecordActionsUsing(function (Action $action): void {
                 $action->iconButton()->tooltip(fn (Action $action) => $action->getLabel());

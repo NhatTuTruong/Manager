@@ -52,6 +52,17 @@ class PanelSmokeTest extends TestCase
         }
     }
 
+    public function test_tables_stack_into_cards_on_mobile(): void
+    {
+        $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());
+
+        foreach ([ListCommissions::class, ListAdCosts::class, ProfitLoss::class] as $component) {
+            Livewire::test($component)
+                ->assertSeeHtml('fi-ta-table-stacked-on-mobile')
+                ->assertSeeHtml('fi-ta-cell-label');
+        }
+    }
+
     public function test_tables_apply_filters_as_soon_as_they_change(): void
     {
         $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());

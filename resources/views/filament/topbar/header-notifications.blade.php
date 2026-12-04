@@ -7,7 +7,7 @@
     }
 @endphp
 
-<x-filament::dropdown placement="bottom-end" width="md" max-height="28rem" teleport="true">
+<x-filament::dropdown placement="bottom-end" width="md" max-height="min(28rem, calc(100dvh - 5rem))" teleport="true" shift="true">
     <x-slot name="trigger">
         <button
             type="button"

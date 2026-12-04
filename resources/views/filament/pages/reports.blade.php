@@ -28,21 +28,21 @@
             <tbody>
                 @foreach ($monthly as $month => $row)
                     <tr>
-                        <td>{{ $month }}</td>
-                        <td>{{ \App\Support\Money::usd($row['commissions']) }}</td>
-                        <td>{{ \App\Support\Money::usd($row['ads']) }}</td>
-                        <td>{{ \App\Support\Money::usd($row['payments']) }}</td>
-                        <td>{{ \App\Support\Money::usd($row['profit']) }}</td>
+                        <td data-label="Tháng">{{ $month }}</td>
+                        <td data-label="Hoa hồng">{{ \App\Support\Money::usd($row['commissions']) }}</td>
+                        <td data-label="Chi phí Ads">{{ \App\Support\Money::usd($row['ads']) }}</td>
+                        <td data-label="Đã nhận">{{ \App\Support\Money::usd($row['payments']) }}</td>
+                        <td data-label="LN tạm tính">{{ \App\Support\Money::usd($row['profit']) }}</td>
                     </tr>
                 @endforeach
             </tbody>
             <tfoot>
                 <tr>
-                    <th>Tổng</th>
-                    <th>{{ \App\Support\Money::usd($monthlyTotals['commissions']) }}</th>
-                    <th>{{ \App\Support\Money::usd($monthlyTotals['ads']) }}</th>
-                    <th>{{ \App\Support\Money::usd($monthlyTotals['payments']) }}</th>
-                    <th>{{ \App\Support\Money::usd($monthlyTotals['profit']) }}</th>
+                    <th data-label="Tháng">Tổng</th>
+                    <th data-label="Hoa hồng">{{ \App\Support\Money::usd($monthlyTotals['commissions']) }}</th>
+                    <th data-label="Chi phí Ads">{{ \App\Support\Money::usd($monthlyTotals['ads']) }}</th>
+                    <th data-label="Đã nhận">{{ \App\Support\Money::usd($monthlyTotals['payments']) }}</th>
+                    <th data-label="LN tạm tính">{{ \App\Support\Money::usd($monthlyTotals['profit']) }}</th>
                 </tr>
             </tfoot>
         </table>
@@ -65,25 +65,25 @@
             <tbody>
                 @foreach ($stores as $row)
                     <tr>
-                        <td @if (mb_strlen($row['store']->name) > 25) title="{{ $row['store']->name }}" @endif>{{ \App\Support\StoreNameDisplay::shorten($row['store']->name) }}</td>
-                        <td>{{ \App\Support\Money::usd($row['commissions_usd']) }}</td>
-                        <td>{{ \App\Support\Money::usd($row['payments_usd']) }}</td>
-                        <td>{{ \App\Support\Money::usd($row['unpaid_usd']) }}</td>
-                        <td>{{ \App\Support\Money::usd($row['ads_usd']) }}</td>
-                        <td>{{ \App\Support\Money::usd($row['estimated_profit']) }}</td>
-                        <td>{{ $row['estimated_roi'] === null ? '—' : $row['estimated_roi'].'%' }}</td>
+                        <td data-label="Store" @if (mb_strlen($row['store']->name) > 25) title="{{ $row['store']->name }}" @endif>{{ \App\Support\StoreNameDisplay::shorten($row['store']->name) }}</td>
+                        <td data-label="Hoa hồng">{{ \App\Support\Money::usd($row['commissions_usd']) }}</td>
+                        <td data-label="Đã nhận">{{ \App\Support\Money::usd($row['payments_usd']) }}</td>
+                        <td data-label="Còn lại">{{ \App\Support\Money::usd($row['unpaid_usd']) }}</td>
+                        <td data-label="Chi phí Ads">{{ \App\Support\Money::usd($row['ads_usd']) }}</td>
+                        <td data-label="LN tạm tính">{{ \App\Support\Money::usd($row['estimated_profit']) }}</td>
+                        <td data-label="ROI">{{ $row['estimated_roi'] === null ? '—' : $row['estimated_roi'].'%' }}</td>
                     </tr>
                 @endforeach
             </tbody>
             <tfoot>
                 <tr>
-                    <th>Tổng</th>
-                    <th>{{ \App\Support\Money::usd($storeTotals['commissions_usd']) }}</th>
-                    <th>{{ \App\Support\Money::usd($storeTotals['payments_usd']) }}</th>
-                    <th>{{ \App\Support\Money::usd($storeTotals['unpaid_usd']) }}</th>
-                    <th>{{ \App\Support\Money::usd($storeTotals['ads_usd']) }}</th>
-                    <th>{{ \App\Support\Money::usd($storeTotals['estimated_profit']) }}</th>
-                    <th>{{ $storeTotals['estimated_roi'] === null ? '—' : $storeTotals['estimated_roi'].'%' }}</th>
+                    <th data-label="Store">Tổng</th>
+                    <th data-label="Hoa hồng">{{ \App\Support\Money::usd($storeTotals['commissions_usd']) }}</th>
+                    <th data-label="Đã nhận">{{ \App\Support\Money::usd($storeTotals['payments_usd']) }}</th>
+                    <th data-label="Còn lại">{{ \App\Support\Money::usd($storeTotals['unpaid_usd']) }}</th>
+                    <th data-label="Chi phí Ads">{{ \App\Support\Money::usd($storeTotals['ads_usd']) }}</th>
+                    <th data-label="LN tạm tính">{{ \App\Support\Money::usd($storeTotals['estimated_profit']) }}</th>
+                    <th data-label="ROI">{{ $storeTotals['estimated_roi'] === null ? '—' : $storeTotals['estimated_roi'].'%' }}</th>
                 </tr>
             </tfoot>
         </table>
