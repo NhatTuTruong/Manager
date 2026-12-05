@@ -139,7 +139,6 @@ class StoreResource extends Resource
                         ->revealable()
                         ->hiddenOn('view')
                         ->dehydrated(fn (?string $state): bool => filled($state)),
-                    TextInput::make('registration_email')->label('Email đối tác')->email(),
                 ]),
             'payment' => Section::make('Hoa hồng & thanh toán')
                 ->columns(2)

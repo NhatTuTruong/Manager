@@ -40,25 +40,45 @@ class WorkSchedule extends Model
             if ($schedule->shift !== WorkShift::Custom) {
                 $schedule->start_time = null;
                 $schedule->end_time = null;
-
-                return;
-            }
-
-            if (blank($schedule->start_time) || blank($schedule->end_time)) {
+            } elseif (blank($schedule->start_time) || blank($schedule->end_time)) {
                 throw ValidationException::withMessages([
                     'start_time' => 'Ca tùy chọn giờ cần nhập giờ bắt đầu và giờ kết thúc.',
                 ]);
+            } else {
+                $start = $schedule->start_time->format('H:i');
+                $end = $schedule->end_time->format('H:i');
+
+                if ($end <= $start) {
+                    throw ValidationException::withMessages([
+                        'end_time' => 'Giờ kết thúc phải sau giờ bắt đầu.',
+                    ]);
+                }
             }
 
-            $start = $schedule->start_time->format('H:i');
-            $end = $schedule->end_time->format('H:i');
-
-            if ($end <= $start) {
-                throw ValidationException::withMessages([
-                    'end_time' => 'Giờ kết thúc phải sau giờ bắt đầu.',
-                ]);
-            }
+            $schedule->ensureWorkDateIsUnique();
         });
+    }
+
+    private function ensureWorkDateIsUnique(): void
+    {
+        if ($this->user_id === null || $this->assignee_user_id === null || $this->work_date === null) {
+            return;
+        }
+
+        $date = $this->work_date->toDateString();
+        $duplicate = static::query()
+            ->withoutGlobalScopes()
+            ->where('user_id', $this->user_id)
+            ->where('assignee_user_id', $this->assignee_user_id)
+            ->whereDate('work_date', $date)
+            ->when($this->exists, fn ($query) => $query->whereKeyNot($this->getKey()))
+            ->exists();
+
+        if ($duplicate) {
+            throw ValidationException::withMessages([
+                'work_date' => 'Nhân viên này đã có lịch làm việc trong ngày đã chọn.',
+            ]);
+        }
     }
 
     public function assignee(): BelongsTo

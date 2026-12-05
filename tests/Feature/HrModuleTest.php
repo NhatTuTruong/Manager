@@ -7,6 +7,8 @@ use App\Enums\EmployeeTaskStatus;
 use App\Enums\EmploymentStatus;
 use App\Enums\UserRole;
 use App\Enums\WorkShift;
+use App\Filament\Resources\WorkScheduleResource\Pages\CreateWorkSchedule;
+use App\Filament\Resources\WorkScheduleResource\Pages\EditWorkSchedule;
 use App\Models\Commission;
 use App\Models\EmployeeReport;
 use App\Models\EmployeeTask;
@@ -17,6 +19,7 @@ use App\Models\WorkSchedule;
 use App\Services\EmployeeReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class HrModuleTest extends TestCase
@@ -155,6 +158,59 @@ class HrModuleTest extends TestCase
             'start_time' => '17:30',
             'end_time' => '08:30',
         ]);
+    }
+
+    public function test_work_schedule_rejects_duplicate_date_for_the_same_employee(): void
+    {
+        $this->actingAs($this->admin);
+
+        WorkSchedule::query()->create([
+            'assignee_user_id' => $this->employee->id,
+            'work_date' => '2026-12-05',
+            'shift' => WorkShift::FullDay,
+        ]);
+
+        Livewire::test(CreateWorkSchedule::class)
+            ->fillForm([
+                'assignee_user_id' => $this->employee->id,
+                'work_date' => '2026-12-05',
+                'shift' => WorkShift::Morning->value,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['work_date']);
+
+        $this->assertSame(1, WorkSchedule::query()->where('assignee_user_id', $this->employee->id)->whereDate('work_date', '2026-12-05')->count());
+
+        try {
+            WorkSchedule::query()->create([
+                'assignee_user_id' => $this->employee->id,
+                'work_date' => '2026-12-05',
+                'shift' => WorkShift::Afternoon,
+            ]);
+            $this->fail('A duplicate work date must be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('work_date', $exception->errors());
+        }
+    }
+
+    public function test_work_schedule_can_be_saved_again_on_its_own_date(): void
+    {
+        $this->actingAs($this->admin);
+
+        $schedule = WorkSchedule::query()->create([
+            'assignee_user_id' => $this->employee->id,
+            'work_date' => '2026-12-05',
+            'shift' => WorkShift::FullDay,
+        ]);
+
+        Livewire::test(EditWorkSchedule::class, ['record' => $schedule->getKey()])
+            ->fillForm([
+                'note' => 'Giữ nguyên ngày',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('Giữ nguyên ngày', $schedule->fresh()->note);
     }
 
     public function test_report_suggestion_combines_auto_counts_with_manual_edits(): void

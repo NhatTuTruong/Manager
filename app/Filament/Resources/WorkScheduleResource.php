@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Support\Tenancy;
 use BackedEnum;
+use Closure;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -22,6 +23,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TimePicker;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -29,6 +31,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 class WorkScheduleResource extends Resource
 {
@@ -61,7 +64,34 @@ class WorkScheduleResource extends Resource
                     ->required()
                     ->default(fn (): ?int => Tenancy::id())
                     ->disabled(fn (): bool => ! static::manager()),
-                DatePicker::make('work_date')->label('Ngày')->required()->native(false)->displayFormat('d/m/Y')->default(now()),
+                DatePicker::make('work_date')
+                    ->label('Ngày')
+                    ->required()
+                    ->native(false)
+                    ->displayFormat('d/m/Y')
+                    ->default(now())
+                    ->rule(function (Get $get, ?WorkSchedule $record): Closure {
+                        return function (string $attribute, mixed $value, Closure $fail) use ($get, $record): void {
+                            $assigneeId = $get('assignee_user_id') ?: Tenancy::id();
+                            $ownerId = $record?->user_id ?: Tenancy::id();
+
+                            if (blank($value) || blank($assigneeId) || blank($ownerId)) {
+                                return;
+                            }
+
+                            $duplicate = WorkSchedule::query()
+                                ->withoutGlobalScopes()
+                                ->where('user_id', $ownerId)
+                                ->where('assignee_user_id', $assigneeId)
+                                ->whereDate('work_date', Carbon::parse($value)->toDateString())
+                                ->when($record !== null, fn ($query) => $query->whereKeyNot($record->getKey()))
+                                ->exists();
+
+                            if ($duplicate) {
+                                $fail('Nhân viên này đã có lịch làm việc trong ngày đã chọn.');
+                            }
+                        };
+                    }),
                 Select::make('shift')->label('Ca làm')->options(WorkShift::class)->required()->default(WorkShift::FullDay)->live(),
                 TimePicker::make('start_time')->label('Giờ bắt đầu')->native(false)->displayFormat('H:i')->seconds(false)
                     ->visible(fn ($get): bool => $get('shift') === WorkShift::Custom || $get('shift') === WorkShift::Custom->value)

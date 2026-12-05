@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\CommissionStatus;
+use App\Enums\ContactType;
 use App\Enums\PaymentMethod;
 use App\Enums\StoreStatus;
 use App\Filament\Resources\StoreResource\Pages\CreateStore;
@@ -191,8 +192,34 @@ CSV);
         $this->assertSame('https://coupon.example', $store->coupon_website);
         $this->assertSame('https://brand.example/c/AFF', $store->coupon_url);
         $this->assertSame('partner@brand.test', $store->registration_email);
+        $contact = $store->contacts()->sole();
+        $this->assertSame(ContactType::PaymentSupport, $contact->type);
+        $this->assertSame('CouponStore Support', $contact->name);
+        $this->assertSame('partner@brand.test', $contact->email);
         $this->assertSame('2026-01-15', $store->registered_at?->toDateString());
         $this->assertSame('2026-02-01', $store->ads_started_at?->toDateString());
+    }
+
+    public function test_store_csv_creates_a_payment_contact_for_each_partner_email(): void
+    {
+        $path = $this->tempCsv("Tên Store,Email đối tác\nMultiMail,\"partner@brand.test, finance@brand.test\"\n");
+
+        $result = app(StoreCsvService::class)->importFromPath($path);
+
+        $this->assertSame(1, $result['imported']);
+        $store = Store::query()->where('name', 'MultiMail')->firstOrFail();
+        $contacts = $store->contacts()->orderBy('email')->get();
+
+        $this->assertCount(2, $contacts);
+        $this->assertSame(['finance@brand.test', 'partner@brand.test'], $contacts->pluck('email')->all());
+        $this->assertTrue($contacts->every(fn ($contact): bool => $contact->type === ContactType::PaymentSupport && $contact->name === 'MultiMail Support'));
+
+        $invalid = $this->tempCsv("Tên Store,Email đối tác\nBadMail,khong-phai-email\n");
+        $failed = app(StoreCsvService::class)->importFromPath($invalid);
+
+        $this->assertSame(0, $failed['imported']);
+        $this->assertSame('Email đối tác không hợp lệ.', $failed['errors'][0]['message']);
+        $this->assertNull(Store::query()->where('name', 'BadMail')->first());
     }
 
     public function test_sample_csv_downloads_require_auth(): void
@@ -278,7 +305,7 @@ CSV);
             ->assertSee('Website chính thức')
             ->assertSee('Website coupon')
             ->assertSee('URL coupon')
-            ->assertSee('Email đối tác')
+            ->assertDontSee('Email đối tác')
             ->assertSee('Ngày đăng ký')
             ->assertSee('Ngày chạy Ads')
             ->assertSee('Hoa hồng & thanh toán');

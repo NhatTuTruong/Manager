@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\ContactType;
 use App\Enums\PaymentMethod;
 use App\Enums\StoreStatus;
 use App\Models\AffiliateNetwork;
@@ -58,7 +59,7 @@ class StoreCsvService
                 'Amazon Associates',
                 'https://app.example/login',
                 'login@example.com',
-                'partner@example.com',
+                'partner@example.com, finance@example.com',
                 now()->subMonths(6)->format('d/m/Y'),
                 now()->subMonths(5)->format('d/m/Y'),
                 'niimbot',
@@ -139,11 +140,19 @@ class StoreCsvService
                 continue;
             }
 
+            $partnerEmails = $this->partnerEmails($registrationEmail);
             $emailError = $this->firstInvalidEmail([
                 'Email đăng nhập' => $loginEmail,
-                'Email đối tác' => $registrationEmail,
                 'Email thanh toán' => $paymentEmail,
             ]);
+
+            foreach ($partnerEmails as $partnerEmail) {
+                if (filter_var($partnerEmail, FILTER_VALIDATE_EMAIL) === false) {
+                    $emailError = 'Email đối tác không hợp lệ.';
+
+                    break;
+                }
+            }
 
             if ($emailError !== null) {
                 $errors[] = ['line' => $line, 'message' => $emailError];
@@ -186,7 +195,7 @@ class StoreCsvService
                 'affiliate_link' => $affiliateLink,
                 'login_url' => $loginUrl,
                 'affiliate_network_id' => $networkId,
-                'registration_email' => $registrationEmail,
+                'registration_email' => $partnerEmails[0] ?? null,
                 'registered_at' => $tabular->parseDate($this->cell($row, $map, 'registered_at'))?->toDateString(),
                 'ads_started_at' => $tabular->parseDate($this->cell($row, $map, 'ads_started_at'))?->toDateString(),
                 'login_email' => $loginEmail,
@@ -213,6 +222,14 @@ class StoreCsvService
             $seenNames[$folded] = true;
 
             StoreAssignment::assignToCurrentUser($store);
+
+            foreach ($partnerEmails as $partnerEmail) {
+                $store->contacts()->create([
+                    'type' => ContactType::PaymentSupport,
+                    'name' => $store->name.' Support',
+                    'email' => $partnerEmail,
+                ]);
+            }
 
             $imported++;
         }
@@ -321,6 +338,30 @@ class StoreCsvService
     /**
      * @param  array<string, string|null>  $values
      */
+    /**
+     * @return list<string>
+     */
+    private function partnerEmails(?string $value): array
+    {
+        if ($value === null || $value === '') {
+            return [];
+        }
+
+        $emails = [];
+
+        foreach (preg_split('/\s*,\s*/', $value) ?: [] as $part) {
+            $part = trim($part);
+
+            if ($part === '' || in_array($part, $emails, true)) {
+                continue;
+            }
+
+            $emails[] = $part;
+        }
+
+        return $emails;
+    }
+
     private function firstInvalidEmail(array $values): ?string
     {
         foreach ($values as $label => $value) {
