@@ -1,4 +1,19 @@
 <x-filament-panels::page>
+    <div class="aff-period-filter">
+        <select aria-label="Store" wire:model.live="storeId" class="aff-period-filter__input">
+            <option value="">Tất cả Store</option>
+            @foreach ($storeOptions as $id => $name)
+                <option value="{{ $id }}">{{ $name }}</option>
+            @endforeach
+        </select>
+        <select aria-label="Network" wire:model.live="networkId" class="aff-period-filter__input">
+            <option value="">Tất cả Network</option>
+            @foreach ($networkOptions as $id => $name)
+                <option value="{{ $id }}">{{ $name }}</option>
+            @endforeach
+        </select>
+    </div>
+
     <div class="aff-report-grid">
         @foreach ([
             ['Tổng hoa hồng', $totals['commissions']],
@@ -64,7 +79,7 @@
             </thead>
             <tbody>
                 @foreach ($stores as $row)
-                    <tr>
+                    <tr data-store-id="{{ $row['store']->id }}">
                         <td data-label="Store" @if (mb_strlen($row['store']->name) > 25) title="{{ $row['store']->name }}" @endif>{{ \App\Support\StoreNameDisplay::shorten($row['store']->name) }}</td>
                         <td data-label="Hoa hồng">{{ \App\Support\Money::usd($row['commissions_usd']) }}</td>
                         <td data-label="Đã nhận">{{ \App\Support\Money::usd($row['payments_usd']) }}</td>

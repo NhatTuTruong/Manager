@@ -19,13 +19,43 @@ class GoogleAdsCampaign extends Model
         'status',
         'allocation_percent',
         'budget_usd',
+        'budget_amount',
+        'budget_currency',
     ];
+
+    protected static function booted(): void
+    {
+        static::saved(function (GoogleAdsCampaign $campaign): void {
+            if ($campaign->store_id === null || ! $campaign->wasChanged('store_id')) {
+                return;
+            }
+
+            AdCost::query()
+                ->where('google_ads_campaign_id', $campaign->id)
+                ->where(function ($query) use ($campaign): void {
+                    $query->whereNull('store_id')
+                        ->orWhere('store_id', '!=', $campaign->store_id);
+                })
+                ->update(['store_id' => $campaign->store_id]);
+
+            $hasSpend = AdCost::query()
+                ->where('google_ads_campaign_id', $campaign->id)
+                ->where('cost', '>', 0)
+                ->exists();
+            $store = $campaign->store()->first();
+
+            if ($hasSpend && $store && ! $store->has_running_ads) {
+                $store->forceFill(['has_running_ads' => true])->save();
+            }
+        });
+    }
 
     protected function casts(): array
     {
         return [
             'allocation_percent' => 'decimal:2',
             'budget_usd' => 'decimal:2',
+            'budget_amount' => 'decimal:2',
         ];
     }
 

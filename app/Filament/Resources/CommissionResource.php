@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Enums\CommissionStatus;
 use App\Enums\NavGroup;
+use App\Filament\Concerns\AppliesAccountTablePageSize;
 use App\Filament\Concerns\RestrictsDataManagement;
 use App\Filament\Resources\CommissionResource\Pages;
 use App\Models\Commission;
@@ -41,6 +42,7 @@ use Illuminate\Support\Collection;
 
 class CommissionResource extends Resource
 {
+    use AppliesAccountTablePageSize;
     use RestrictsDataManagement;
 
     protected static ?string $model = Commission::class;
@@ -85,7 +87,7 @@ class CommissionResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table
+        return static::applyAccountTablePageSize($table)
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->withCumulative())
             ->columns([
                 StoreNameDisplay::column(TextColumn::make('store.name')->label('Store')->searchable()->sortable()),

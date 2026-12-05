@@ -47,6 +47,31 @@ class DisplayCurrencyTest extends TestCase
             ->assertSee('<option value="VND" selected>', false);
 
         $this->assertSame('260.000 ₫', Money::usd(10));
+        $this->assertSame('VND', AppSetting::current()->display_currency);
+    }
+
+    public function test_saved_display_currency_is_used_when_the_session_has_no_choice(): void
+    {
+        AppSetting::current()->update(['display_currency' => 'VND']);
+        DisplayCurrency::flush();
+
+        $this->get('/profit-loss')
+            ->assertOk()
+            ->assertSee('<option value="VND" selected>', false);
+
+        $this->assertSame('260.000 ₫', Money::usd(10));
+    }
+
+    public function test_settings_page_saves_the_default_display_currency(): void
+    {
+        Livewire::test(Settings::class)
+            ->set('data.display_currency', 'VND')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('VND', AppSetting::current()->display_currency);
+        $this->assertSame('VND', DisplayCurrency::current());
+        $this->assertSame('260.000 ₫', Money::usd(10));
     }
 
     public function test_usd_vnd_rate_from_settings_drives_display_and_conversion(): void

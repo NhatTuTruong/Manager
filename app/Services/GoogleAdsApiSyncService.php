@@ -50,9 +50,10 @@ class GoogleAdsApiSyncService
             return $result;
         }
 
-        $from = now()->subDays((int) config('google-ads.sync_days', 14))->toDateString();
+        $from = now()->subDays((int) config('google-ads.sync_days', 60))->toDateString();
         $to = now()->toDateString();
         $stores = $this->writer->stores();
+        $rateWarnings = [];
 
         foreach ($accounts as $account) {
             try {
@@ -64,20 +65,29 @@ class GoogleAdsApiSyncService
 
                 $rows = $this->api->campaignDailyPerformance($account->customerIdDigits(), $from, $to);
                 $result['files']++;
+                $rateError = app(CurrencyConverter::class)->hasRate($profile['currency'])
+                    ? null
+                    : "Chưa có tỷ giá {$profile['currency']}.";
 
                 foreach ($rows as $row) {
                     $outcome = $this->writer->writeRow($account, $row, $profile['currency'], $stores);
 
-                    if ($outcome === 'unmapped') {
-                        $result['skipped_unmapped']++;
-                    } elseif ($outcome === 'saved') {
+                    if ($outcome === 'saved' || $outcome === 'saved_unmapped') {
                         $result['costs']++;
                     }
+
+                    if ($outcome === 'saved_unmapped') {
+                        $result['skipped_unmapped']++;
+                    }
+                }
+
+                if ($rateError !== null) {
+                    $rateWarnings[] = $rateError;
                 }
 
                 $account->forceFill([
                     'last_synced_at' => now(),
-                    'last_sync_error' => null,
+                    'last_sync_error' => $rateError,
                 ])->save();
             } catch (Throwable $exception) {
                 $account->forceFill(['last_sync_error' => $exception->getMessage()])->save();
@@ -91,6 +101,10 @@ class GoogleAdsApiSyncService
 
         if ($result['message'] === '') {
             $result['message'] = "Đã đồng bộ Google Ads API: {$result['costs']} dòng chi phí/Campaign từ {$from} đến {$to}.";
+
+            if ($rateWarnings !== []) {
+                $result['message'] .= ' '.implode(' ', array_unique($rateWarnings));
+            }
         }
 
         return $result;

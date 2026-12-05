@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\GoogleAdsAccount;
-use App\Support\Tenancy;
 
 /**
  * Receives campaign performance pushed by the Google Ads Script.
@@ -54,7 +53,8 @@ class GoogleAdsScriptIngestService
                     $name,
                     (string) ($campaign['status'] ?? 'ENABLED'),
                     $stores,
-                    $this->writer->budgetUsdFromPayload($campaign, $currency),
+                    $this->writer->budgetAmountFromPayload($campaign),
+                    $currency,
                 );
                 $result['campaigns_received']++;
             }
@@ -62,9 +62,16 @@ class GoogleAdsScriptIngestService
 
         foreach ($payload['rows'] as $row) {
             $outcome = $this->writer->writeRow($account, $row, $currency, $stores);
+
+            if ($outcome === 'saved_unmapped') {
+                $result['saved']++;
+                $result['skipped_unmapped']++;
+
+                continue;
+            }
+
             $result[match ($outcome) {
                 'saved' => 'saved',
-                'unmapped' => 'skipped_unmapped',
                 'closed' => 'skipped_closed',
                 'zero_cost' => 'skipped_zero_cost',
                 default => 'skipped_invalid',
@@ -73,7 +80,9 @@ class GoogleAdsScriptIngestService
 
         $account->forceFill([
             'last_synced_at' => now(),
-            'last_sync_error' => null,
+            'last_sync_error' => app(CurrencyConverter::class)->hasRate($currency)
+                ? null
+                : "Chưa có tỷ giá {$currency}.",
         ])->save();
 
         $result['campaigns_total'] = $account->campaigns()->count();
@@ -85,8 +94,7 @@ class GoogleAdsScriptIngestService
     {
         $digits = preg_replace('/\D+/', '', $customerId) ?: '';
 
-        $account = GoogleAdsAccount::query()
-            ->when(Tenancy::id() !== null, fn ($query) => $query->where('user_id', Tenancy::id()))
+        $account = GoogleAdsAccount::withoutGlobalScopes()
             ->whereNotNull('customer_id')
             ->get()
             ->first(fn (GoogleAdsAccount $account): bool => $account->customerIdDigits() === $digits);

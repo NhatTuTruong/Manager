@@ -23,6 +23,7 @@ use Filament\Tables\Columns\Summarizers\Summarizer;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -239,6 +240,21 @@ class ProfitLoss extends Page implements HasTable
                             ELSE 2
                         END
                         SQL, $direction)),
+            ])
+            ->filters([
+                SelectFilter::make('store')
+                    ->label('Store')
+                    ->searchable()
+                    ->options(fn (): array => Store::query()->orderBy('name')->pluck('name', 'id')->all())
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['value'] ?? null),
+                        fn (Builder $query): Builder => $query->whereKey($data['value']),
+                    )),
+                SelectFilter::make('affiliate_network_id')
+                    ->label('Network')
+                    ->relationship('network', 'name')
+                    ->searchable()
+                    ->preload(),
             ])
             ->defaultSort('actual_profit', 'desc')
             ->paginated([10, 25, 50, 100]);

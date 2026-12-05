@@ -26,7 +26,12 @@ class Money
      */
     public static function currency(float|int|string|null $amount, ?string $currency = 'USD'): string
     {
-        $amountInUsd = app(CurrencyConverter::class)->toUsd((float) $amount, $currency ?? 'USD');
+        $code = $currency ?? 'USD';
+        $amountInUsd = app(CurrencyConverter::class)->toUsdIfRated((float) $amount, $code);
+
+        if ($amountInUsd === null) {
+            return number_format((float) $amount, 2).' '.$code;
+        }
 
         return static::usd($amountInUsd);
     }

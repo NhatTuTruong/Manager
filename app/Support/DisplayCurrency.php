@@ -2,10 +2,12 @@
 
 namespace App\Support;
 
+use App\Models\AppSetting;
 use App\Services\CurrencyConverter;
 
 /**
- * Currency every USD-based amount is shown in across the panel, chosen per session.
+ * Currency every USD-based amount is shown in across the panel.
+ * A session choice overrides the account default until the session ends.
  */
 class DisplayCurrency
 {
@@ -19,16 +21,36 @@ class DisplayCurrency
         'VND' => 'VNĐ (₫)',
     ];
 
+    private static ?string $resolved = null;
+
     public static function current(): string
     {
-        $currency = session(self::SESSION_KEY, self::DEFAULT);
+        if (self::$resolved !== null) {
+            return self::$resolved;
+        }
 
-        return is_string($currency) && array_key_exists($currency, self::OPTIONS) ? $currency : self::DEFAULT;
+        $currency = session(self::SESSION_KEY);
+
+        if (! is_string($currency) || ! array_key_exists($currency, self::OPTIONS)) {
+            $currency = AppSetting::current()->display_currency ?? self::DEFAULT;
+        }
+
+        return self::$resolved = (is_string($currency) && array_key_exists($currency, self::OPTIONS))
+            ? $currency
+            : self::DEFAULT;
     }
 
     public static function set(string $currency): void
     {
-        session([self::SESSION_KEY => array_key_exists($currency, self::OPTIONS) ? $currency : self::DEFAULT]);
+        $currency = array_key_exists($currency, self::OPTIONS) ? $currency : self::DEFAULT;
+
+        session([self::SESSION_KEY => $currency]);
+        self::$resolved = $currency;
+    }
+
+    public static function flush(): void
+    {
+        self::$resolved = null;
     }
 
     public static function isVnd(): bool

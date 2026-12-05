@@ -25,6 +25,13 @@ body,
     font-family: 'Be Vietnam Pro', 'Noto Sans', ui-sans-serif, system-ui, sans-serif !important;
 }
 
+/* Laptop and tablet: slightly tighter type so tables and forms fit. Phones and large monitors stay at 16px. */
+@media (min-width: 40rem) and (max-width: 120rem) {
+    html.fi {
+        font-size: 15px;
+    }
+}
+
 * {
     scrollbar-width: thin;
     scrollbar-color: var(--aff-navy) #e8eef5;
@@ -2095,4 +2102,94 @@ select:not(.aff-select__native) {
 .aff-pay-comm__pager {
     justify-content: flex-end;
     margin-top: 0.85rem;
+}
+
+/* Toast alerts: tinted card, status rail, and a larger title so saves and errors stand out. */
+.fi-no {
+    z-index: 80;
+}
+
+.fi-no-notification:not(.fi-inline) {
+    max-width: 26rem;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.95rem 1rem 0.95rem 0.9rem;
+    border: 1px solid rgba(12, 35, 64, 0.08);
+    border-left: 4px solid var(--aff-navy);
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow:
+        0 16px 40px rgba(12, 35, 64, 0.16),
+        0 2px 6px rgba(12, 35, 64, 0.06);
+}
+
+.fi-no-notification:not(.fi-inline) > .fi-no-notification-icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0.4rem;
+    border-radius: 999px;
+    background: var(--aff-accent-soft);
+    color: var(--aff-navy);
+}
+
+.fi-no-notification:not(.fi-inline) .fi-no-notification-title {
+    color: var(--aff-ink);
+    font-size: 0.98rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.35;
+}
+
+.fi-no-notification:not(.fi-inline) .fi-no-notification-body {
+    color: #334155;
+    font-size: 0.86rem;
+    line-height: 1.45;
+}
+
+.fi-no-notification:not(.fi-inline) .fi-no-notification-close-btn {
+    color: #64748b;
+}
+
+.fi-no-notification:not(.fi-inline).fi-status-success {
+    border-left-color: #047857;
+    background: linear-gradient(90deg, #ecfdf5 0%, #fff 46%);
+}
+
+.fi-no-notification:not(.fi-inline).fi-status-success > .fi-no-notification-icon {
+    background: #d1fae5;
+    color: #047857;
+}
+
+.fi-no-notification:not(.fi-inline).fi-status-danger {
+    border-left-color: #b91c1c;
+    background: linear-gradient(90deg, #fef2f2 0%, #fff 46%);
+}
+
+.fi-no-notification:not(.fi-inline).fi-status-danger > .fi-no-notification-icon {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.fi-no-notification:not(.fi-inline).fi-status-warning {
+    border-left-color: #b45309;
+    background: linear-gradient(90deg, #fffbeb 0%, #fff 46%);
+}
+
+.fi-no-notification:not(.fi-inline).fi-status-warning > .fi-no-notification-icon {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.fi-no-notification:not(.fi-inline).fi-status-info {
+    border-left-color: #0369a1;
+    background: linear-gradient(90deg, #f0f9ff 0%, #fff 46%);
+}
+
+.fi-no-notification:not(.fi-inline).fi-status-info > .fi-no-notification-icon {
+    background: #e0f2fe;
+    color: #0369a1;
 }

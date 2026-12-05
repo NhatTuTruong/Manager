@@ -26,6 +26,25 @@ class CurrencyConverter
         return round($amount * $rate, 2);
     }
 
+    public function hasRate(string $code): bool
+    {
+        return $this->configuredUsdRate($code) !== null;
+    }
+
+    /**
+     * Convert to USD, or return null when this account has no rate for the code.
+     */
+    public function toUsdIfRated(float $amount, string $code = 'USD'): ?float
+    {
+        $rate = $this->configuredUsdRate($code);
+
+        if ($rate === null) {
+            return null;
+        }
+
+        return round($amount * $rate, 2);
+    }
+
     public function convert(float $amount, string $from, string $to): float
     {
         $from = strtoupper($from);
@@ -55,6 +74,14 @@ class CurrencyConverter
      */
     public function rate(string $code): float
     {
+        return $this->configuredUsdRate($code) ?? 1.0;
+    }
+
+    /**
+     * USD value of one unit, or null when the code has no configured rate.
+     */
+    private function configuredUsdRate(string $code): ?float
+    {
         $code = strtoupper($code);
 
         if ($code === 'USD') {
@@ -69,7 +96,13 @@ class CurrencyConverter
             return Currency::query()->pluck('usd_rate', 'code')->all();
         });
 
-        return (float) ($rates[$code] ?? 1);
+        if (! array_key_exists($code, $rates)) {
+            return null;
+        }
+
+        $rate = (float) $rates[$code];
+
+        return $rate > 0 ? $rate : null;
     }
 
     /** Exchange rates are per user, so each owner gets their own cache entry. */

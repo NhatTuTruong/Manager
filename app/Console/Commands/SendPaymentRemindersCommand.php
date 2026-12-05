@@ -7,6 +7,7 @@ use App\Models\AppSetting;
 use App\Models\Store;
 use App\Services\PaymentReminderService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 use Throwable;
 
 class SendPaymentRemindersCommand extends Command
@@ -22,6 +23,14 @@ class SendPaymentRemindersCommand extends Command
 
         if (! $settings->auto_reminders_enabled) {
             $this->line('Tự động nhắc đang tắt.');
+
+            return self::SUCCESS;
+        }
+
+        $sendHour = (int) Carbon::parse($settings->reminder_send_time ?: '08:00:00')->format('G');
+
+        if (now()->hour !== $sendHour) {
+            $this->line('Chưa đến giờ gửi nhắc thanh toán.');
 
             return self::SUCCESS;
         }

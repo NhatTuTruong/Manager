@@ -36,7 +36,10 @@ class SendPaymentRemindersCommandTest extends TestCase
         Mail::fake();
 
         Store::query()->update(['auto_reminder_enabled' => false]);
-        AppSetting::query()->update(['auto_reminders_enabled' => true]);
+        AppSetting::query()->update([
+            'auto_reminders_enabled' => true,
+            'reminder_send_time' => now()->format('H:i:s'),
+        ]);
 
         $owner = User::query()->where('email', 'admin@affmanager.test')->firstOrFail();
         $store = $this->dueReminderStore($owner);
@@ -52,7 +55,10 @@ class SendPaymentRemindersCommandTest extends TestCase
         Mail::fake();
 
         Store::query()->update(['auto_reminder_enabled' => false]);
-        AppSetting::query()->update(['auto_reminders_enabled' => true]);
+        AppSetting::query()->update([
+            'auto_reminders_enabled' => true,
+            'reminder_send_time' => now()->format('H:i:s'),
+        ]);
 
         $owner = User::query()->where('email', 'admin@affmanager.test')->firstOrFail();
         $store = $this->dueReminderStore($owner, fullyPaid: true);
@@ -93,6 +99,27 @@ class SendPaymentRemindersCommandTest extends TestCase
             ]);
 
         $this->assertSame(1, EmailLog::query()->where('store_id', $store->id)->count());
+    }
+
+    public function test_reminders_wait_until_the_configured_hour(): void
+    {
+        Mail::fake();
+
+        Store::query()->update(['auto_reminder_enabled' => false]);
+        AppSetting::query()->update([
+            'auto_reminders_enabled' => true,
+            'reminder_send_time' => now()->subHour()->format('H:i:s'),
+        ]);
+
+        $owner = User::query()->where('email', 'admin@affmanager.test')->firstOrFail();
+        $store = $this->dueReminderStore($owner);
+        $this->connectGmail($store);
+
+        $this->artisan('aff:send-reminders')
+            ->expectsOutput('Chưa đến giờ gửi nhắc thanh toán.')
+            ->assertSuccessful();
+
+        $this->assertSame(0, EmailLog::query()->where('store_id', $store->id)->count());
     }
 
     public function test_create_store_form_has_three_reminder_days(): void

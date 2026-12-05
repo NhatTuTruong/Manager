@@ -24,7 +24,7 @@ class GoogleAdsCsvService
     public function __construct(private AdCostArchiveService $archive) {}
 
     /**
-     * @return array{accounts: int, campaigns: int, costs: int, skipped_unmapped: int, skipped_invalid: int, skipped_other_account: int, errors: list<array{line: int, message: string}>}
+     * @return array{accounts: int, campaigns: int, costs: int, skipped_unmapped: int, skipped_invalid: int, skipped_other_account: int, missing_rate: int, errors: list<array{line: int, message: string}>}
      */
     public function importUploaded(mixed $file, ?int $accountId = null, bool $autoMatchStore = true, string $defaultCurrency = 'USD'): array
     {
@@ -33,7 +33,7 @@ class GoogleAdsCsvService
 
     /**
      * @param  list<int>|null  $allowedAccountIds
-     * @return array{accounts: int, campaigns: int, costs: int, skipped_unmapped: int, skipped_invalid: int, skipped_other_account: int, errors: list<array{line: int, message: string}>}
+     * @return array{accounts: int, campaigns: int, costs: int, skipped_unmapped: int, skipped_invalid: int, skipped_other_account: int, missing_rate: int, errors: list<array{line: int, message: string}>}
      */
     public function importFromPath(
         string $path,
@@ -55,6 +55,7 @@ class GoogleAdsCsvService
             'skipped_unmapped' => 0,
             'skipped_invalid' => 0,
             'skipped_other_account' => 0,
+            'missing_rate' => 0,
             'errors' => [],
         ];
         $stores = $autoMatchStore
@@ -64,6 +65,7 @@ class GoogleAdsCsvService
             ? GoogleAdsAccount::query()->find($accountId)
             : null;
         $touchedAccounts = [];
+        $accountErrors = [];
 
         foreach ($this->readRows($path) as $index => $row) {
             $line = is_int($index) ? $index + 1 : $index;
@@ -118,15 +120,20 @@ class GoogleAdsCsvService
                 continue;
             }
 
-            if (! $campaign->store_id) {
-                $stats['skipped_unmapped']++;
-                $stats['errors'][] = ['line' => $line, 'message' => "Chưa gắn Store cho chiến dịch \"{$campaign->name}\"."];
+            $currency = strtoupper(trim((string) ($record['currency'] ?? '')) ?: $defaultCurrency);
 
-                continue;
+            if (! app(CurrencyConverter::class)->hasRate($currency)) {
+                $stats['missing_rate']++;
+                $stats['errors'][] = ['line' => $line, 'message' => "Chưa có tỷ giá {$currency}."];
+                $accountErrors[$account->id] = "Chưa có tỷ giá {$currency}.";
             }
 
             if ($this->upsertCost($campaign, $record, $date, $defaultCurrency) === 'saved') {
                 $stats['costs']++;
+
+                if (! $campaign->store_id) {
+                    $stats['skipped_unmapped']++;
+                }
             }
         }
 
@@ -135,7 +142,10 @@ class GoogleAdsCsvService
         }
 
         foreach ($touchedAccounts as $account) {
-            $account->forceFill(['last_synced_at' => now()])->save();
+            $account->forceFill([
+                'last_synced_at' => now(),
+                'last_sync_error' => $accountErrors[$account->id] ?? null,
+            ])->save();
         }
 
         return $stats;
@@ -278,15 +288,18 @@ class GoogleAdsCsvService
         }
 
         $currency = strtoupper(trim((string) ($record['currency'] ?? '')) ?: 'USD');
-        $budgetUsd = app(GoogleAdsCampaignWriter::class)->budgetUsdFromPayload($record, $currency);
 
         $campaign->fill([
             'external_campaign_id' => $externalId !== '' ? $externalId : $campaign->external_campaign_id,
             'name' => $name,
             'status' => $status,
             'store_id' => $storeId,
-            ...($budgetUsd !== null ? ['budget_usd' => $budgetUsd] : []),
         ]);
+        app(GoogleAdsCampaignWriter::class)->fillBudget(
+            $campaign,
+            app(GoogleAdsCampaignWriter::class)->budgetAmountFromPayload($record),
+            $currency,
+        );
         $campaign->save();
 
         return $campaign;

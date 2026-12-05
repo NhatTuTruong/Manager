@@ -15,10 +15,6 @@ use Illuminate\Support\Facades\DB;
 
 class StoreMetricsService
 {
-    private const ADS_SPEND_WARNING_USD = 10.0;
-
-    private const ADS_SPEND_WARNING_VND = 250_000;
-
     /**
      * @return array{
      *     commissions_usd: float,
@@ -103,12 +99,14 @@ class StoreMetricsService
     }
 
     /**
+     * @param  list<int>|null  $storeIds
      * @return Collection<int, array<string, mixed>>
      */
-    public function forAllStores(?Carbon $from = null, ?Carbon $to = null): Collection
+    public function forAllStores(?Carbon $from = null, ?Carbon $to = null, ?array $storeIds = null): Collection
     {
         return Store::query()
             ->with('network')
+            ->when($storeIds !== null, fn ($query) => $query->whereKey($storeIds))
             ->orderBy('name')
             ->get()
             ->map(function (Store $store) use ($from, $to) {
@@ -120,9 +118,10 @@ class StoreMetricsService
     }
 
     /**
+     * @param  list<int>|null  $storeIds
      * @return array<string, array{commissions: float, ads: float, payments: float, profit: float}>
      */
-    public function monthlyTrend(int $months = 8): array
+    public function monthlyTrend(int $months = 8, ?array $storeIds = null): array
     {
         $start = now()->startOfMonth()->subMonths($months - 1);
         $keys = collect(range(0, $months - 1))
@@ -142,17 +141,23 @@ class StoreMetricsService
             ->select('period_month', DB::raw('SUM(amount_usd) as total'))
             ->where('status', '!=', CommissionStatus::Rejected)
             ->where('occurred_on', '>=', $start)
+            ->when($storeIds !== null, fn ($query) => $query->whereIn('store_id', $storeIds))
             ->groupBy('period_month')
             ->pluck('total', 'period_month');
 
         $ads = AdCost::query()->withoutDuplicateConnections()
             ->select('period_month', DB::raw('SUM(cost_usd) as total'))
             ->where('period_date', '>=', $start)
+            ->when($storeIds !== null, fn ($query) => $query->whereIn('store_id', $storeIds))
             ->groupBy('period_month')
             ->pluck('total', 'period_month');
 
         $payments = PaymentPeriod::query()
             ->whereDate('period_month', '>=', $start)
+            ->when($storeIds !== null, fn ($query) => $query->whereHas(
+                'payment',
+                fn ($payment) => $payment->whereIn('store_id', $storeIds),
+            ))
             ->get(['period_month', 'amount_usd'])
             ->groupBy(fn (PaymentPeriod $period) => $period->period_month->format('Y-m'))
             ->map(fn ($rows) => (float) $rows->sum('amount_usd'));
@@ -226,6 +231,7 @@ class StoreMetricsService
     }
 
     /**
+     * @param  list<int>|null  $storeIds
      * @return array{
      *     stores: int,
      *     active_stores: int,
@@ -237,11 +243,17 @@ class StoreMetricsService
      *     estimated_profit: float
      * }
      */
-    public function dashboardTotals(?Carbon $from = null, ?Carbon $until = null): array
+    public function dashboardTotals(?Carbon $from = null, ?Carbon $until = null, ?array $storeIds = null): array
     {
         $commissionsQuery = Commission::query()->where('status', '!=', CommissionStatus::Rejected);
         $paymentsQuery = PaymentPeriod::query();
         $adsQuery = AdCost::query()->withoutDuplicateConnections();
+
+        if ($storeIds !== null) {
+            $commissionsQuery->whereIn('store_id', $storeIds);
+            $adsQuery->whereIn('store_id', $storeIds);
+            $paymentsQuery->whereHas('payment', fn ($payment) => $payment->whereIn('store_id', $storeIds));
+        }
 
         if ($from && $until) {
             $commissionsQuery->whereDate('occurred_on', '>=', $from)->whereDate('occurred_on', '<=', $until);
@@ -254,9 +266,11 @@ class StoreMetricsService
         $ads = (float) $adsQuery->sum('cost_usd');
         $adsStores = $adsQuery->where('cost_usd', '>', 0)->distinct()->count('store_id');
 
+        $stores = Store::query()->when($storeIds !== null, fn ($query) => $query->whereKey($storeIds));
+
         return [
-            'stores' => Store::query()->count(),
-            'active_stores' => Store::query()->where('status', 'active')->count(),
+            'stores' => (clone $stores)->count(),
+            'active_stores' => (clone $stores)->where('status', 'active')->count(),
             'ads_stores' => $adsStores,
             'commissions' => $commissions,
             'paid' => $paid,
@@ -310,13 +324,15 @@ class StoreMetricsService
             /** @var Store $store */
             $store = $row['store'];
 
+            $vndThreshold = (float) ($settings->ads_spend_warning_vnd ?? 250000);
+            $usdThreshold = (float) ($settings->ads_spend_warning_usd ?? 10);
             $adsSpendVnd = round((float) $vndSpendByStore->get($store->getKey(), 0), 2);
-            $exceedsVndThreshold = $adsSpendVnd > self::ADS_SPEND_WARNING_VND;
+            $exceedsVndThreshold = $adsSpendVnd > $vndThreshold;
 
-            if ($exceedsVndThreshold || round($row['ads_usd'], 2) > self::ADS_SPEND_WARNING_USD) {
+            if ($exceedsVndThreshold || round($row['ads_usd'], 2) > $usdThreshold) {
                 $spendOverThreshold = $exceedsVndThreshold
-                    ? number_format($adsSpendVnd, 0, ',', '.').' ₫ vượt ngưỡng '.number_format(self::ADS_SPEND_WARNING_VND, 0, ',', '.').' ₫'
-                    : Money::usd($row['ads_usd']).' vượt ngưỡng '.Money::usd(self::ADS_SPEND_WARNING_USD);
+                    ? number_format($adsSpendVnd, 0, ',', '.').' ₫ vượt ngưỡng '.number_format($vndThreshold, 0, ',', '.').' ₫'
+                    : Money::usd($row['ads_usd']).' vượt ngưỡng '.Money::usd($usdThreshold);
                 $campaignAdvice = $row['estimated_profit'] > 0
                     ? 'Cân nhắc chạy tiếp nếu lợi nhuận đạt mục tiêu.'
                     : 'Kiểm tra và cân nhắc tạm dừng campaign.';
@@ -349,7 +365,9 @@ class StoreMetricsService
                 ];
             }
 
-            if ($row['pending_usd'] > 0 && $store->next_payment_date && $store->next_payment_date->lt(now()->subDays(14))) {
+            $overdueDays = (int) ($settings->pending_commission_overdue_days ?? 14);
+
+            if ($row['pending_usd'] > 0 && $store->next_payment_date && $store->next_payment_date->lt(now()->subDays($overdueDays))) {
                 $items[] = [
                     'type' => 'pending_long',
                     'color' => 'info',

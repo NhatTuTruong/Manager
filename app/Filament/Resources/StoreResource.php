@@ -8,6 +8,7 @@ use App\Enums\EvaluationStatus;
 use App\Enums\NavGroup;
 use App\Enums\PaymentMethod;
 use App\Enums\StoreStatus;
+use App\Filament\Concerns\AppliesAccountTablePageSize;
 use App\Filament\Concerns\RestrictsDataManagement;
 use App\Filament\Pages\GmailConnection;
 use App\Filament\Resources\StoreResource\Pages;
@@ -56,6 +57,7 @@ use Illuminate\Support\Carbon;
 
 class StoreResource extends Resource
 {
+    use AppliesAccountTablePageSize;
     use RestrictsDataManagement;
 
     protected static ?string $model = Store::class;
@@ -232,7 +234,7 @@ class StoreResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table
+        return static::applyAccountTablePageSize($table)
             ->columns([
                 StoreNameDisplay::column(TextColumn::make('name')->label('Tên Store')->searchable()->sortable()->weight('medium')),
                 TextColumn::make('network.name')->label('Mạng lưới')->badge()->placeholder('—'),

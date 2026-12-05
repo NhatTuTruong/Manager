@@ -55,7 +55,7 @@ class GoogleAdsScriptIngestTest extends TestCase
 
         $this->postJson('/api/ads/ingest', $this->payload(), ['X-Api-Secret' => self::SECRET])
             ->assertOk()
-            ->assertJson(['ok' => true, 'saved' => 1, 'skipped_unmapped' => 1, 'skipped_invalid' => 0]);
+            ->assertJson(['ok' => true, 'saved' => 2, 'skipped_unmapped' => 1, 'skipped_invalid' => 0]);
 
         $campaign = GoogleAdsCampaign::query()->where('external_campaign_id', '998877')->firstOrFail();
         $account = GoogleAdsAccount::query()->where('customer_id', '123-456-7890')->firstOrFail();
@@ -64,6 +64,10 @@ class GoogleAdsScriptIngestTest extends TestCase
         $this->assertSame('SIHOO', $campaign->store->name);
         $this->assertEquals(50.0, (float) $campaign->budget_usd);
         $this->assertNotNull($account->fresh()->last_synced_at);
+
+        $unmapped = GoogleAdsCampaign::query()->where('external_campaign_id', '112233')->firstOrFail();
+        $this->assertNull($unmapped->store_id);
+        $this->assertNotNull(AdCost::query()->where('google_ads_campaign_id', $unmapped->id)->first());
 
         $cost = AdCost::query()->where('google_ads_campaign_id', $campaign->id)->sole();
         $this->assertSame(AdCostSource::GoogleAds, $cost->source);
@@ -219,12 +223,17 @@ class GoogleAdsScriptIngestTest extends TestCase
     {
         $user = $this->admin();
 
-        $this->actingAs($user)
-            ->get('/google-ads-connection')
-            ->assertOk()
-            ->assertSee(route('api.ads.ingest'))
-            ->assertSee('AdsApp.search', false)
-            ->assertSee('X-Api-Secret', false);
+        $response = $this->actingAs($user)->get('/google-ads-connection');
+        $response->assertOk();
+        $content = $response->getContent();
+        $endpoint = route('api.ads.ingest');
+
+        $this->assertTrue(
+            str_contains($content, $endpoint) || str_contains($content, str_replace('/', '\\/', $endpoint)),
+            'Trang kết nối phải chứa endpoint nhận script.',
+        );
+        $response->assertSee('AdsApp.search', false);
+        $response->assertSee('X-Api-Secret', false);
     }
 
     public function test_ingest_uses_shared_workspace_regardless_of_secret_owner(): void

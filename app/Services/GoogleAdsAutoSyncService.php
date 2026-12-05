@@ -47,6 +47,7 @@ class GoogleAdsAutoSyncService
             'campaigns' => 0,
             'skipped_other_account' => 0,
             'skipped_unmapped' => 0,
+            'missing_rate' => 0,
             'message' => '',
         ];
 
@@ -99,6 +100,7 @@ class GoogleAdsAutoSyncService
                 $totals['campaigns'] += $stats['campaigns'];
                 $totals['skipped_other_account'] += $stats['skipped_other_account'];
                 $totals['skipped_unmapped'] += $stats['skipped_unmapped'];
+                $totals['missing_rate'] = ($totals['missing_rate'] ?? 0) + ($stats['missing_rate'] ?? 0);
             } catch (Throwable $exception) {
                 $totals['message'] = $exception->getMessage();
             } finally {
@@ -106,15 +108,23 @@ class GoogleAdsAutoSyncService
             }
         }
 
-        $accounts->each(fn (GoogleAdsAccount $account) => $account->forceFill([
-            'last_sync_error' => $totals['message'] !== '' ? $totals['message'] : null,
-        ])->save());
+        $failed = $totals['message'] !== '';
 
-        if ($totals['message'] === '') {
+        if (! $failed) {
             $totals['message'] = $totals['files'] === 0
                 ? 'Không có báo cáo CSV Google Ads mới trong Gmail.'
                 : "Đã nhập {$totals['files']} tệp · Campaign mới {$totals['campaigns']} · Chi phí {$totals['costs']}.";
         }
+
+        if (($totals['missing_rate'] ?? 0) > 0 && ! str_contains($totals['message'], 'tỷ giá')) {
+            $totals['message'] .= ' Chưa có tỷ giá cho một số dòng, chi phí chưa được quy USD.';
+        }
+
+        $accountError = $failed || ($totals['missing_rate'] ?? 0) > 0 ? $totals['message'] : null;
+
+        $accounts->each(fn (GoogleAdsAccount $account) => $account->forceFill([
+            'last_sync_error' => $accountError,
+        ])->save());
 
         return $totals;
     }

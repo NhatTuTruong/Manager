@@ -4,14 +4,18 @@ namespace App\Filament\Resources;
 
 use App\Enums\AdCostSource;
 use App\Enums\NavGroup;
+use App\Filament\Concerns\AppliesAccountTablePageSize;
 use App\Filament\Concerns\RestrictsDataManagement;
 use App\Filament\Filters\StoreMappingFilter;
 use App\Filament\Resources\AdCostResource\Pages;
 use App\Models\AdCost;
+use App\Models\Currency;
 use App\Models\GoogleAdsAccount;
+use App\Services\CurrencyConverter;
 use App\Support\Money;
 use App\Support\StoreNameDisplay;
 use BackedEnum;
+use Closure;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -33,6 +37,7 @@ use Illuminate\Support\Collection;
 
 class AdCostResource extends Resource
 {
+    use AppliesAccountTablePageSize;
     use RestrictsDataManagement;
 
     protected static ?string $model = AdCost::class;
@@ -62,7 +67,11 @@ class AdCostResource extends Resource
                 DatePicker::make('period_date')->label('Ngày')->required()->native(false)->displayFormat('d/m/Y')->default(now()),
                 Select::make('source')->label('Nguồn')->options(AdCostSource::class)->default(AdCostSource::Manual),
                 TextInput::make('cost')->label('Chi phí')->numeric()->required()->prefix('$'),
-                Select::make('currency')->label('Tiền tệ')->options(['USD' => 'USD', 'EUR' => 'EUR', 'VND' => 'VND'])->default('USD'),
+                Select::make('currency')->label('Tiền tệ')->options(Currency::STORE_OPTIONS)->default('USD')->rule(fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
+                    if (! app(CurrencyConverter::class)->hasRate((string) $value)) {
+                        $fail('Chưa có tỷ giá '.$value.'.');
+                    }
+                }),
                 TextInput::make('impressions')->label('Số lượt hiển thị')->numeric()->default(0),
                 TextInput::make('clicks')->label('Clicks')->numeric()->default(0),
                 TextInput::make('avg_cpc')->label('CPC Tr.bình')->numeric()->default(null),
@@ -73,7 +82,7 @@ class AdCostResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table
+        return static::applyAccountTablePageSize($table)
             ->columns([
                 StoreNameDisplay::column(TextColumn::make('store.name')->label('Store')->searchable()->sortable()),
                 TextColumn::make('campaign.account.name')->label('Tài khoản Google Ads')->placeholder('—')->searchable(),
@@ -81,6 +90,7 @@ class AdCostResource extends Resource
                 TextColumn::make('period_date')->label('Ngày')->date('d/m/Y')->sortable(),
                 TextColumn::make('cost_usd')->label('Chi phí')->formatStateUsing(Money::formatter())->sortable()
                     ->summarize(Sum::make('total')->label('Tổng')->formatStateUsing(Money::formatter())),
+                TextColumn::make('conversion_value_usd')->label('Giá trị chuyển đổi')->formatStateUsing(Money::formatter())->toggleable(),
                 TextColumn::make('clicks')->label('Clicks')->numeric()
                     ->summarize(Sum::make('total')->label('Tổng')->numeric(decimalPlaces: 0)),
                 TextColumn::make('impressions')->label('Số lượt hiển thị')->numeric()

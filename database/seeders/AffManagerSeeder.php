@@ -30,9 +30,15 @@ class AffManagerSeeder extends Seeder
             'loss_stop_usd' => 100,
             'roi_scale_up_percent' => 50,
             'no_order_warning_days' => 30,
+            'ads_spend_warning_usd' => 10,
+            'ads_spend_warning_vnd' => 250000,
+            'pending_commission_overdue_days' => 14,
             'base_currency' => 'USD',
             'reminder_days' => [15, 30],
+            'reminder_send_time' => '08:00:00',
             'auto_reminders_enabled' => false,
+            'display_currency' => 'USD',
+            'table_records_per_page' => 50,
         ]);
 
         foreach ([

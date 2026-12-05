@@ -6,7 +6,9 @@ use App\Enums\AdCostSource;
 use App\Models\Concerns\BelongsToOwner;
 use App\Services\AdCostArchiveService;
 use App\Services\CurrencyConverter;
+use App\Support\Tenancy;
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Validation\ValidationException;
@@ -28,6 +30,7 @@ class AdCost extends Model
         'clicks',
         'conversions',
         'conversion_value',
+        'conversion_value_usd',
         'ctr',
         'avg_cpc',
         'notes',
@@ -41,6 +44,7 @@ class AdCost extends Model
             'cost' => 'decimal:2',
             'cost_usd' => 'decimal:2',
             'conversion_value' => 'decimal:2',
+            'conversion_value_usd' => 'decimal:2',
             'ctr' => 'decimal:4',
             'avg_cpc' => 'decimal:4',
         ];
@@ -60,8 +64,10 @@ class AdCost extends Model
             }
 
             if ($adCost->cost !== null) {
-                $adCost->cost_usd = app(CurrencyConverter::class)
-                    ->toUsd((float) $adCost->cost, $adCost->currency ?? 'USD');
+                $currency = $adCost->currency ?? 'USD';
+                $converter = app(CurrencyConverter::class);
+                $adCost->cost_usd = $converter->toUsdIfRated((float) $adCost->cost, $currency);
+                $adCost->conversion_value_usd = $converter->toUsdIfRated((float) ($adCost->conversion_value ?? 0), $currency);
             }
 
             if ($adCost->impressions && $adCost->clicks) {
@@ -99,8 +105,10 @@ class AdCost extends Model
      * Count a shared Google Ads campaign/day only once across employee connections.
      * Manual costs and campaigns without external identifiers remain independent.
      */
-    public function scopeWithoutDuplicateConnections(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    public function scopeWithoutDuplicateConnections(Builder $query): Builder
     {
+        $query->whereNotNull($query->qualifyColumn('store_id'));
+
         $query->whereNotExists(function (\Illuminate\Database\Query\Builder $duplicates): void {
             $duplicates->selectRaw('1')
                 ->from('ad_costs as duplicate_costs')
@@ -125,8 +133,8 @@ class AdCost extends Model
                         });
                 });
 
-            if (! \App\Support\Tenancy::viewsAll() && \App\Support\Tenancy::id() !== null) {
-                $duplicates->where('duplicate_accounts.user_id', \App\Support\Tenancy::id());
+            if (! Tenancy::viewsAll() && Tenancy::id() !== null) {
+                $duplicates->where('duplicate_accounts.user_id', Tenancy::id());
             }
         });
 

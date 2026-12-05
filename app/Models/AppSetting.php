@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToOwner;
 use App\Services\CurrencyConverter;
+use App\Support\DisplayCurrency;
 use App\Support\Tenancy;
 use Illuminate\Database\Eloquent\Model;
 
@@ -14,6 +15,9 @@ class AppSetting extends Model
 
     /** Fallback for "1 USD = X VNĐ" when no rate has been configured. */
     public const DEFAULT_USD_VND_RATE = 26000;
+
+    /** @var list<int> */
+    public const TABLE_PAGE_SIZES = [10, 25, 50];
 
     public static function isPersonalToOwner(): bool
     {
@@ -43,11 +47,17 @@ class AppSetting extends Model
         'loss_stop_usd',
         'roi_scale_up_percent',
         'no_order_warning_days',
+        'ads_spend_warning_usd',
+        'ads_spend_warning_vnd',
+        'pending_commission_overdue_days',
         'base_currency',
         'usd_vnd_rate',
         'reminder_days',
+        'reminder_send_time',
         'auto_reminders_enabled',
         'show_table_avatars',
+        'display_currency',
+        'table_records_per_page',
         'employees_can_create_stores',
         'google_ads_developer_token',
         'google_ads_client_id',
@@ -66,10 +76,14 @@ class AppSetting extends Model
             'loss_stop_usd' => 'decimal:2',
             'roi_scale_up_percent' => 'decimal:2',
             'no_order_warning_days' => 'integer',
+            'ads_spend_warning_usd' => 'decimal:2',
+            'ads_spend_warning_vnd' => 'decimal:2',
+            'pending_commission_overdue_days' => 'integer',
             'usd_vnd_rate' => 'decimal:2',
             'reminder_days' => 'array',
             'auto_reminders_enabled' => 'boolean',
             'show_table_avatars' => 'boolean',
+            'table_records_per_page' => 'integer',
             'employees_can_create_stores' => 'boolean',
             'google_ads_developer_token' => 'encrypted',
             'google_ads_client_secret' => 'encrypted',
@@ -84,8 +98,12 @@ class AppSetting extends Model
      */
     protected static function booted(): void
     {
-        static::saved(function (): void {
+        static::saved(function (AppSetting $setting): void {
             app()->forgetInstance(CurrencyConverter::class);
+
+            if ($setting->wasChanged('display_currency')) {
+                DisplayCurrency::flush();
+            }
         });
     }
 
@@ -119,11 +137,17 @@ class AppSetting extends Model
             'loss_stop_usd' => 100,
             'roi_scale_up_percent' => 50,
             'no_order_warning_days' => 30,
+            'ads_spend_warning_usd' => 10,
+            'ads_spend_warning_vnd' => 250000,
+            'pending_commission_overdue_days' => 14,
             'base_currency' => 'USD',
             'usd_vnd_rate' => self::DEFAULT_USD_VND_RATE,
             'reminder_days' => [15, 30],
+            'reminder_send_time' => '08:00:00',
             'auto_reminders_enabled' => false,
             'show_table_avatars' => true,
+            'display_currency' => 'USD',
+            'table_records_per_page' => 50,
             'employees_can_create_stores' => true,
         ];
     }
@@ -135,5 +159,12 @@ class AppSetting extends Model
             ->value('employees_can_create_stores');
 
         return $value === null ? true : (bool) $value;
+    }
+
+    public static function tableRecordsPerPage(): int
+    {
+        $size = (int) (static::current()->table_records_per_page ?? 50);
+
+        return in_array($size, static::TABLE_PAGE_SIZES, true) ? $size : 50;
     }
 }

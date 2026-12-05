@@ -87,10 +87,10 @@ class GoogleAdsCampaignResource extends Resource
                     ->formatStateUsing(Money::formatter())
                     ->sortable(),
                 TextColumn::make('store_campaigns_count')
-                    ->label('Tỷ lệ phân bổ')
+                    ->label('Số chiến dịch')
                     ->formatStateUsing(fn (mixed $state, GoogleAdsCampaign $record): string => $record->store_id === null
                         ? '—'
-                        : number_format(100 / max((int) $state, 1), 2, '.', '').'%'),
+                        : (string) (int) $state),
                 TextColumn::make('status')->label('Trạng thái')->badge()->formatStateUsing(fn (?string $state): string => match ($state) {
                     'enabled' => 'Đang bật',
                     'paused' => 'Tạm dừng',

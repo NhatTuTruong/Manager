@@ -4,6 +4,8 @@ namespace App\Filament\Pages;
 
 use App\Enums\NavGroup;
 use App\Filament\Concerns\ChecksSidebarPermission;
+use App\Models\AffiliateNetwork;
+use App\Models\Store;
 use App\Services\StoreMetricsService;
 use App\Support\CsvDownload;
 use App\Support\Money;
@@ -11,6 +13,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
+use Livewire\Attributes\Url;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class Reports extends Page
@@ -30,6 +33,28 @@ class Reports extends Page
     protected static ?int $navigationSort = 4;
 
     protected string $view = 'filament.pages.reports';
+
+    #[Url(except: '')]
+    public ?string $storeId = null;
+
+    #[Url(except: '')]
+    public ?string $networkId = null;
+
+    public function updatedNetworkId(): void
+    {
+        if (blank($this->storeId)) {
+            return;
+        }
+
+        $belongs = Store::query()
+            ->whereKey($this->storeId)
+            ->when(filled($this->networkId), fn ($query) => $query->where('affiliate_network_id', $this->networkId))
+            ->exists();
+
+        if (! $belongs) {
+            $this->storeId = null;
+        }
+    }
 
     protected function getHeaderActions(): array
     {
@@ -104,13 +129,19 @@ class Reports extends Page
     protected function getViewData(): array
     {
         $metrics = app(StoreMetricsService::class);
-        $monthly = $metrics->monthlyTrend(8);
-        $stores = $metrics->forAllStores()->sortByDesc('estimated_profit')->values();
+        $storeIds = $this->filteredStoreIds();
+        $monthly = $metrics->monthlyTrend(8, $storeIds);
+        $stores = $metrics->forAllStores(storeIds: $storeIds)->sortByDesc('estimated_profit')->values();
         $storeAds = (float) $stores->sum('ads_usd');
         $storeProfit = (float) $stores->sum('estimated_profit');
 
         return [
-            'totals' => $metrics->dashboardTotals(),
+            'storeOptions' => Store::query()
+                ->when(filled($this->networkId), fn ($query) => $query->where('affiliate_network_id', $this->networkId))
+                ->orderBy('name')
+                ->pluck('name', 'id'),
+            'networkOptions' => AffiliateNetwork::query()->orderBy('name')->pluck('name', 'id'),
+            'totals' => $metrics->dashboardTotals(storeIds: $storeIds),
             'monthly' => $monthly,
             'monthlyTotals' => [
                 'commissions' => round((float) collect($monthly)->sum('commissions'), 2),
@@ -128,5 +159,22 @@ class Reports extends Page
                 'estimated_roi' => $storeAds > 0 ? round(($storeProfit / $storeAds) * 100, 2) : null,
             ],
         ];
+    }
+
+    /**
+     * @return list<int>|null
+     */
+    private function filteredStoreIds(): ?array
+    {
+        if (blank($this->storeId) && blank($this->networkId)) {
+            return null;
+        }
+
+        return Store::query()
+            ->when(filled($this->storeId), fn ($query) => $query->whereKey($this->storeId))
+            ->when(filled($this->networkId), fn ($query) => $query->where('affiliate_network_id', $this->networkId))
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
     }
 }

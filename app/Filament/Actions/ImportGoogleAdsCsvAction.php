@@ -56,7 +56,11 @@ class ImportGoogleAdsCsvAction
                 $body = "Campaign mới: {$stats['campaigns']} · Chi phí: {$stats['costs']}";
 
                 if ($stats['skipped_unmapped'] > 0) {
-                    $body .= " · Chưa gắn Store: {$stats['skipped_unmapped']} (gắn Store rồi nhập lại)";
+                    $body .= " · Chưa gắn Store: {$stats['skipped_unmapped']} (đã lưu, gắn Store để đưa vào báo cáo)";
+                }
+
+                if (($stats['missing_rate'] ?? 0) > 0) {
+                    $body .= " · Thiếu tỷ giá: {$stats['missing_rate']} (chi phí đã lưu, chưa quy USD)";
                 }
 
                 $errorCount = count($stats['errors'] ?? []);

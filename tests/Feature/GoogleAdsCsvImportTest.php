@@ -38,7 +38,7 @@ CSV);
         $stats = app(GoogleAdsCsvService::class)->importFromPath($path);
 
         $this->assertSame(3, $stats['campaigns']);
-        $this->assertSame(2, $stats['costs']);
+        $this->assertSame(3, $stats['costs']);
         $this->assertSame(1, $stats['skipped_unmapped']);
 
         $niimbot = GoogleAdsCampaign::query()->where('external_campaign_id', '900001')->first();
@@ -54,7 +54,9 @@ CSV);
 
         $this->assertTrue(Store::query()->where('name', 'AwinHome')->value('has_running_ads'));
         $this->assertNull(GoogleAdsCampaign::query()->where('external_campaign_id', '900003')->value('store_id'));
-        $this->assertNull(AdCost::query()->whereHas('campaign', fn ($query) => $query->where('external_campaign_id', '900003'))->first());
+        $unmappedCost = AdCost::query()->whereHas('campaign', fn ($query) => $query->where('external_campaign_id', '900003'))->first();
+        $this->assertNotNull($unmappedCost);
+        $this->assertNull($unmappedCost->store_id);
     }
 
     public function test_reimport_updates_existing_cost_for_same_campaign_and_day(): void
@@ -86,9 +88,10 @@ CSV);
 
         $stats = app(GoogleAdsCsvService::class)->importFromPath($path, autoMatchStore: false);
 
-        $this->assertSame(0, $stats['costs']);
+        $this->assertSame(1, $stats['costs']);
         $this->assertSame(1, $stats['skipped_unmapped']);
         $this->assertNull(GoogleAdsCampaign::query()->where('external_campaign_id', '900020')->value('store_id'));
+        $this->assertNull(AdCost::query()->whereHas('campaign', fn ($query) => $query->where('external_campaign_id', '900020'))->value('store_id'));
     }
 
     public function test_import_stores_campaign_daily_budget(): void

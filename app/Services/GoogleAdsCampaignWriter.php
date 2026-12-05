@@ -31,7 +31,7 @@ class GoogleAdsCampaignWriter
      *
      * @param  array{campaign?: array<string, mixed>, segments?: array<string, mixed>, metrics?: array<string, mixed>}  $row
      * @param  Collection<int, Store>  $stores
-     * @return 'saved'|'unmapped'|'invalid'|'closed'|'zero_cost'
+     * @return 'saved'|'saved_unmapped'|'invalid'|'closed'|'zero_cost'
      */
     public function writeRow(GoogleAdsAccount $account, array $row, string $currency, Collection $stores): string
     {
@@ -50,14 +50,17 @@ class GoogleAdsCampaignWriter
             $name,
             (string) ($campaignData['status'] ?? 'ENABLED'),
             $stores,
-            $this->budgetUsdFromPayload($row, $currency),
+            $this->budgetAmountFromPayload($row),
+            $currency,
         );
 
-        if (! $campaign->store_id) {
-            return 'unmapped';
+        $outcome = $this->upsertCost($campaign, $date, $row['metrics'] ?? [], $currency);
+
+        if ($outcome === 'saved' && ! $campaign->store_id) {
+            return 'saved_unmapped';
         }
 
-        return $this->upsertCost($campaign, $date, $row['metrics'] ?? [], $currency);
+        return $outcome;
     }
 
     /**
@@ -69,7 +72,8 @@ class GoogleAdsCampaignWriter
         string $name,
         string $status,
         Collection $stores,
-        ?float $budgetUsd = null,
+        ?float $budgetAmount = null,
+        string $currency = 'USD',
     ): GoogleAdsCampaign {
         $campaign = GoogleAdsCampaign::query()->firstOrNew([
             'google_ads_account_id' => $account->id,
@@ -93,9 +97,7 @@ class GoogleAdsCampaignWriter
             'store_id' => $storeId,
         ]);
 
-        if ($budgetUsd !== null) {
-            $campaign->budget_usd = $budgetUsd;
-        }
+        $this->fillBudget($campaign, $budgetAmount, $currency);
 
         $campaign->save();
 
@@ -103,9 +105,11 @@ class GoogleAdsCampaignWriter
     }
 
     /**
+     * Daily budget in the account currency, before USD conversion.
+     *
      * @param  array<string, mixed>  $payload
      */
-    public function budgetUsdFromPayload(array $payload, string $currency = 'USD'): ?float
+    public function budgetAmountFromPayload(array $payload): ?float
     {
         $campaign = is_array($payload['campaign'] ?? null) ? $payload['campaign'] : $payload;
         $micros = $campaign['budgetMicros']
@@ -118,9 +122,7 @@ class GoogleAdsCampaignWriter
         if ($micros !== null && $micros !== '') {
             $amount = ((float) $micros) / 1_000_000;
 
-            return $amount > 0
-                ? app(CurrencyConverter::class)->toUsd($amount, $currency)
-                : null;
+            return $amount > 0 ? $amount : null;
         }
 
         $amount = $campaign['budget'] ?? $payload['budget'] ?? null;
@@ -131,9 +133,23 @@ class GoogleAdsCampaignWriter
 
         $parsed = (float) $amount;
 
-        return $parsed > 0
-            ? app(CurrencyConverter::class)->toUsd($parsed, $currency)
-            : null;
+        return $parsed > 0 ? $parsed : null;
+    }
+
+    public function fillBudget(GoogleAdsCampaign $campaign, ?float $amount, string $currency): void
+    {
+        if ($amount === null || $amount <= 0) {
+            return;
+        }
+
+        $currency = strtoupper($currency);
+        $campaign->budget_amount = $amount;
+        $campaign->budget_currency = $currency;
+        $usd = app(CurrencyConverter::class)->toUsdIfRated($amount, $currency);
+
+        if ($usd !== null) {
+            $campaign->budget_usd = $usd;
+        }
     }
 
     /**

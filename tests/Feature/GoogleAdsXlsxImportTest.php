@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\AdCostSource;
 use App\Models\AdCost;
 use App\Models\GoogleAdsCampaign;
+use App\Models\Store;
 use App\Services\GoogleAdsCsvService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -18,6 +19,7 @@ class GoogleAdsXlsxImportTest extends TestCase
         parent::setUp();
 
         $this->seed();
+        Store::query()->firstOrCreate(['name' => 'NIIMBOT']);
     }
 
     public function test_sample_campaign_xlsx_imports_niimbot_cost_and_skips_totals(): void
@@ -28,7 +30,7 @@ class GoogleAdsXlsxImportTest extends TestCase
         $stats = app(GoogleAdsCsvService::class)->importFromPath($path);
 
         $this->assertSame(3, $stats['campaigns']);
-        $this->assertSame(1, $stats['costs']);
+        $this->assertSame(3, $stats['costs']);
         $this->assertSame(2, $stats['skipped_unmapped']);
 
         $campaign = GoogleAdsCampaign::query()->where('name', 'Niimbot (Key) 6/11/2026')->first();
@@ -47,7 +49,10 @@ class GoogleAdsXlsxImportTest extends TestCase
         $this->assertEqualsWithDelta(11.7647, (float) $cost->ctr, 0.001);
         $this->assertEqualsWithDelta(4630.0, (float) $cost->avg_cpc, 0.01);
 
-        $this->assertNull(GoogleAdsCampaign::query()->where('name', 'Prime RV (Key) 25/10/2026')->value('store_id'));
+        $prime = GoogleAdsCampaign::query()->where('name', 'Prime RV (Key) 25/10/2026')->first();
+        $this->assertNotNull($prime);
+        $this->assertNull($prime->store_id);
+        $this->assertNotNull(AdCost::query()->where('google_ads_campaign_id', $prime->id)->whereNull('store_id')->first());
         $this->assertFalse(GoogleAdsCampaign::query()->where('name', 'like', 'Tổng số%')->exists());
     }
 }
