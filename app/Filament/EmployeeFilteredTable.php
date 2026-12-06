@@ -3,20 +3,33 @@
 namespace App\Filament;
 
 use App\Filament\Columns\UserStackColumn;
+use App\Models\Scopes\AssigneeScope;
 use App\Models\StoreAssignment;
 use App\Models\User;
 use App\Support\TableUserDisplay;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
+use Filament\Actions\ForceDeleteAction;
+use Filament\Actions\ForceDeleteBulkAction;
+use Filament\Actions\RestoreAction;
+use Filament\Actions\RestoreBulkAction;
+use Filament\Actions\ViewAction;
 use Filament\Facades\Filament;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Schema;
 
 class EmployeeFilteredTable extends Table
 {
+    private bool $softDeleteActionsReady = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -29,6 +42,151 @@ class EmployeeFilteredTable extends Table
         parent::filters($filters, $layout);
 
         return $this->pushFilters([$this->employeeFilter()]);
+    }
+
+    public function getFilters(bool $withHidden = false): array
+    {
+        $this->ensureSoftDeleteControls();
+
+        return parent::getFilters($withHidden);
+    }
+
+    public function getRecordActions(): array
+    {
+        $this->ensureSoftDeleteControls();
+
+        return parent::getRecordActions();
+    }
+
+    public function getToolbarActions(): array
+    {
+        $this->ensureSoftDeleteControls();
+
+        return parent::getToolbarActions();
+    }
+
+    public function getRecordUrl(Model|array $record): ?string
+    {
+        if ($record instanceof Model && method_exists($record, 'trashed') && $record->trashed()) {
+            return null;
+        }
+
+        return parent::getRecordUrl($record);
+    }
+
+    private function ensureSoftDeleteControls(): void
+    {
+        $model = $this->softDeletableModel();
+
+        if ($model === null) {
+            return;
+        }
+
+        if (! isset($this->filters['trashed'])) {
+            $this->pushFilters([$this->trashedFilter()]);
+        }
+
+        if ($this->softDeleteActionsReady) {
+            return;
+        }
+
+        $this->softDeleteActionsReady = true;
+
+        foreach ($this->recordActions as $action) {
+            if ($action instanceof DeleteAction || $action instanceof EditAction || $action instanceof ViewAction) {
+                $action->hidden(fn (?Model $record): bool => $record !== null
+                    && method_exists($record, 'trashed')
+                    && $record->trashed());
+            }
+        }
+
+        $this->pushRecordActions([
+            RestoreAction::make()
+                ->label('Khôi phục')
+                ->modalHeading('Khôi phục bản ghi')
+                ->modalDescription('Bản ghi và dữ liệu đi kèm sẽ hiện lại trên các bảng.')
+                ->modalSubmitActionLabel('Khôi phục')
+                ->successNotificationTitle('Đã khôi phục')
+                ->visible(fn (?Model $record): bool => $this->canManageTrashedRecord($record)),
+            ForceDeleteAction::make()
+                ->label('Xóa cứng')
+                ->modalHeading('Xóa cứng bản ghi')
+                ->modalDescription('Bản ghi sẽ bị xóa khỏi hệ thống và không thể khôi phục.')
+                ->modalSubmitActionLabel('Xóa cứng')
+                ->successNotificationTitle('Đã xóa cứng')
+                ->visible(fn (?Model $record): bool => $this->canManageTrashedRecord($record)),
+        ]);
+
+        $this->pushToolbarActions([
+            BulkActionGroup::make([
+                RestoreBulkAction::make()
+                    ->label('Khôi phục')
+                    ->modalHeading('Khôi phục các bản ghi đã chọn')
+                    ->modalSubmitActionLabel('Khôi phục')
+                    ->successNotificationTitle('Đã khôi phục')
+                    ->visible(fn (): bool => $this->viewerCanRestore()),
+                ForceDeleteBulkAction::make()
+                    ->label('Xóa cứng')
+                    ->modalHeading('Xóa cứng các bản ghi đã chọn')
+                    ->modalDescription('Các bản ghi sẽ bị xóa khỏi hệ thống và không thể khôi phục.')
+                    ->modalSubmitActionLabel('Xóa cứng')
+                    ->successNotificationTitle('Đã xóa cứng')
+                    ->visible(fn (): bool => $this->viewerCanRestore()),
+            ]),
+        ]);
+    }
+
+    private function trashedFilter(): TrashedFilter
+    {
+        return TrashedFilter::make()
+            ->label('Bản ghi đã xoá')
+            ->placeholder('Không bao gồm bản ghi đã xóa')
+            ->trueLabel('Bao gồm bản ghi đã xóa')
+            ->falseLabel('Chỉ bản ghi đã xoá');
+    }
+
+    /**
+     * @return class-string<Model>|null
+     */
+    private function softDeletableModel(): ?string
+    {
+        if ($this->query === null && $this->getRelationshipUsing === null) {
+            return null;
+        }
+
+        $model = $this->getModel();
+
+        if ($model === null || ! in_array(SoftDeletes::class, class_uses_recursive($model), true)) {
+            return null;
+        }
+
+        return $model;
+    }
+
+    private function canManageTrashedRecord(?Model $record): bool
+    {
+        if ($record === null || ! method_exists($record, 'trashed') || ! $record->trashed()) {
+            return false;
+        }
+
+        $user = Filament::auth()->user();
+
+        if (! $user instanceof User) {
+            return false;
+        }
+
+        if ($user->canManageData()) {
+            return true;
+        }
+
+        return (int) ($record->getAttribute('assignee_user_id') ?? 0) === (int) $user->getKey();
+    }
+
+    private function viewerCanRestore(): bool
+    {
+        $user = Filament::auth()->user();
+
+        return $user instanceof User && $user->canManageData();
     }
 
     public function columns(array $components): static
@@ -214,7 +372,7 @@ class EmployeeFilteredTable extends Table
         if ($table === 'store_assignments') {
             return $query->whereIn(
                 $model->qualifyColumn('store_id'),
-                StoreAssignment::query()->withoutGlobalScopes()
+                StoreAssignment::query()->withoutGlobalScope(AssigneeScope::class)
                     ->where('assignee_user_id', $employeeId)
                     ->where('is_active', true)
                     ->select('store_id'),
@@ -229,7 +387,7 @@ class EmployeeFilteredTable extends Table
             return $query->whereKey($employeeId);
         }
 
-        $assignedStoreIds = StoreAssignment::query()->withoutGlobalScopes()
+        $assignedStoreIds = StoreAssignment::query()->withoutGlobalScope(AssigneeScope::class)
             ->where('assignee_user_id', $employeeId)
             ->where('is_active', true)
             ->select('store_id');

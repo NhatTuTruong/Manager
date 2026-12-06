@@ -75,16 +75,26 @@ class GoogleAdsCampaignWriter
         ?float $budgetAmount = null,
         string $currency = 'USD',
     ): GoogleAdsCampaign {
-        $campaign = GoogleAdsCampaign::query()->firstOrNew([
+        $campaign = GoogleAdsCampaign::withTrashed()->firstOrNew([
             'google_ads_account_id' => $account->id,
             'external_campaign_id' => $externalId,
         ]);
+
+        if ($campaign->trashed()) {
+            $campaign->restore();
+        }
 
         if (! $campaign->exists) {
             $campaign->allocation_percent = 100;
         }
 
-        $storeId = $campaign->store_id ?: $this->matchStore($name, $stores)?->id;
+        $storeId = $campaign->store_id;
+
+        if ($storeId !== null && ! Store::query()->whereKey($storeId)->exists()) {
+            $storeId = null;
+        }
+
+        $storeId = $storeId ?: $this->matchStore($name, $stores)?->id;
         $folded = strtolower($status);
 
         $campaign->fill([

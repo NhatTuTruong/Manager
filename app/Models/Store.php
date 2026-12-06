@@ -7,6 +7,8 @@ use App\Enums\EvaluationStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\StoreStatus;
 use App\Models\Concerns\BelongsToOwner;
+use App\Models\Concerns\CascadesSoftDelete;
+use App\Models\Scopes\OwnerScope;
 use App\Services\AdCostArchiveService;
 use App\Support\PaymentCommissionBalance;
 use Carbon\CarbonInterface;
@@ -15,11 +17,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Validation\ValidationException;
 
 class Store extends Model
 {
-    use BelongsToOwner;
+    use BelongsToOwner, CascadesSoftDelete, SoftDeletes;
 
     protected $fillable = [
         'name',
@@ -85,7 +88,7 @@ class Store extends Model
             return false;
         }
 
-        return static::withoutGlobalScopes()
+        return static::withoutGlobalScope(OwnerScope::class)
             ->whereRaw('lower(name) = ?', [$name])
             ->when($ignoreId !== null, fn (Builder $query): Builder => $query->whereKeyNot($ignoreId))
             ->exists();
@@ -104,6 +107,10 @@ class Store extends Model
         });
 
         static::deleting(function (Store $store): void {
+            if ($store->isForceDeleting()) {
+                return;
+            }
+
             $hasClosedCosts = $store->adCosts()
                 ->whereIn('period_month', app(AdCostArchiveService::class)->closedMonthsQuery($store->user_id))
                 ->exists();

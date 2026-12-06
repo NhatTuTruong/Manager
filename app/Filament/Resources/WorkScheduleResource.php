@@ -7,6 +7,7 @@ use App\Enums\WorkShift;
 use App\Filament\Columns\UserStackColumn;
 use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Filament\Resources\WorkScheduleResource\Pages;
+use App\Models\Scopes\AssigneeScope;
 use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Support\Tenancy;
@@ -80,7 +81,7 @@ class WorkScheduleResource extends Resource
                             }
 
                             $duplicate = WorkSchedule::query()
-                                ->withoutGlobalScopes()
+                                ->withoutGlobalScope(AssigneeScope::class)
                                 ->where('user_id', $ownerId)
                                 ->where('assignee_user_id', $assigneeId)
                                 ->whereDate('work_date', Carbon::parse($value)->toDateString())

@@ -6,10 +6,13 @@ use App\Enums\CommissionStatus;
 use App\Filament\Resources\PaymentResource\Pages\CreatePayment;
 use App\Filament\Resources\PaymentResource\Pages\EditPayment;
 use App\Models\Commission;
+use App\Models\Currency;
 use App\Models\Payment;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\CurrencyConverter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -424,6 +427,110 @@ class PaymentCommissionAllocationTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertSame('1.00', Payment::query()->where('store_id', $store->id)->firstOrFail()->amount);
+    }
+
+    public function test_linked_payment_keeps_the_usd_recorded_on_each_commission(): void
+    {
+        $store = Store::query()->create(['name' => 'Ododos Rate', 'currency' => 'GBP']);
+        $month = '2026-12-01';
+        $this->setRate('GBP', 1.30);
+        $this->commission($store, '2026-12-05', 10, 'GBP-A', currency: 'GBP');
+        $this->commission($store, '2026-12-05', 10, 'GBP-B', currency: 'GBP');
+        $this->setRate('GBP', 1.40);
+        $this->commission($store, '2026-12-06', 10, 'GBP-C', currency: 'GBP');
+        $this->setRate('GBP', 1.50);
+        $this->commission($store, '2026-12-06', 10, 'GBP-D', currency: 'GBP');
+
+        Livewire::test(CreatePayment::class)
+            ->fillForm([
+                'store_id' => $store->id,
+                'paid_on' => '2026-12-06',
+                'currency' => 'GBP',
+                'periods' => [
+                    ['period_month' => $month, 'amount' => null],
+                ],
+            ])
+            ->call('selectAllPaymentCommissions')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $payment = Payment::query()->where('store_id', $store->id)->firstOrFail();
+        $this->assertSame('40.00', $payment->amount);
+        $this->assertSame('GBP', $payment->currency);
+        $this->assertSame('55.00', $payment->amount_usd);
+        $this->assertSame('55.00', $payment->periods->first()->amount_usd);
+
+        $this->setRate('GBP', 1.30);
+        $usdStore = Store::query()->create(['name' => 'Ododos Usd', 'currency' => 'GBP']);
+        $this->commission($usdStore, '2026-12-05', 10, 'GBP-E', currency: 'GBP');
+        $this->setRate('GBP', 1.50);
+        $this->assertSame('13.00', Commission::query()->whereOrderReference('GBP-E')->firstOrFail()->amount_usd);
+
+        Livewire::test(CreatePayment::class)
+            ->fillForm([
+                'store_id' => $usdStore->id,
+                'paid_on' => '2026-12-06',
+                'currency' => 'USD',
+                'periods' => [
+                    ['period_month' => $month, 'amount' => null],
+                ],
+            ])
+            ->call('selectAllPaymentCommissions')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $usdPayment = Payment::query()->where('store_id', $usdStore->id)->firstOrFail();
+        $this->assertSame('13.00', $usdPayment->amount);
+        $this->assertSame('13.00', $usdPayment->amount_usd);
+    }
+
+    public function test_unlinked_payment_converts_at_the_current_rate(): void
+    {
+        $store = Store::query()->create(['name' => 'Manual Gbp', 'currency' => 'GBP']);
+        $this->setRate('EUR', 1.20);
+        $this->commission($store, '2026-12-05', 10, 'EUR-OLD', currency: 'EUR');
+        $this->setRate('EUR', 1.50);
+
+        Livewire::test(CreatePayment::class)
+            ->fillForm([
+                'store_id' => $store->id,
+                'paid_on' => '2026-12-06',
+                'currency' => 'EUR',
+                'periods' => [
+                    ['period_month' => '2026-12-01', 'amount' => 10],
+                ],
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $manual = Payment::query()->where('store_id', $store->id)->firstOrFail();
+        $this->assertSame('10.00', $manual->amount);
+        $this->assertSame('15.00', $manual->amount_usd);
+
+        Livewire::test(CreatePayment::class)
+            ->fillForm([
+                'store_id' => $store->id,
+                'paid_on' => '2026-12-06',
+                'currency' => 'EUR',
+                'periods' => [
+                    ['period_month' => '2026-12-01', 'amount' => null],
+                ],
+            ])
+            ->call('selectAllPaymentCommissions')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $linked = Payment::query()->where('store_id', $store->id)->whereKeyNot($manual->id)->firstOrFail();
+        $this->assertSame('10.00', $linked->amount);
+        $this->assertSame('12.00', $linked->amount_usd);
+        $this->assertSame('12.00', $linked->periods->first()->amount_usd);
+    }
+
+    private function setRate(string $code, float $rate): void
+    {
+        Currency::query()->where('code', $code)->update(['usd_rate' => $rate]);
+        Cache::forget(CurrencyConverter::ratesCacheKey());
+        app()->forgetInstance(CurrencyConverter::class);
     }
 
     private function commission(

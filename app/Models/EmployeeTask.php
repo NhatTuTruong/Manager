@@ -4,15 +4,17 @@ namespace App\Models;
 
 use App\Enums\EmployeeTaskStatus;
 use App\Models\Concerns\BelongsToAssignee;
+use App\Models\Concerns\CascadesSoftDelete;
 use App\Support\Tenancy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class EmployeeTask extends Model
 {
-    use BelongsToAssignee;
+    use BelongsToAssignee, CascadesSoftDelete, SoftDeletes;
 
     /** Store ids form gửi lên, chờ ghi vào bảng nối sau khi lưu (không phải cột DB). */
     public ?array $pendingStoreIds = null;
@@ -100,6 +102,7 @@ class EmployeeTask extends Model
     {
         return $this->belongsToMany(Store::class, 'employee_task_store')
             ->withTimestamps()
+            ->wherePivotNull('deleted_at')
             ->orderBy('stores.name');
     }
 

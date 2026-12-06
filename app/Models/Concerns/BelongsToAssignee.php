@@ -3,6 +3,7 @@
 namespace App\Models\Concerns;
 
 use App\Models\Scopes\AssigneeScope;
+use App\Models\Scopes\OwnerScope;
 use App\Models\Store;
 use App\Models\User;
 use App\Support\Tenancy;
@@ -61,7 +62,7 @@ trait BelongsToAssignee
             return null;
         }
 
-        $owner = Store::withoutGlobalScopes()->whereKey($storeId)->value('user_id');
+        $owner = Store::withoutGlobalScope(OwnerScope::class)->whereKey($storeId)->value('user_id');
 
         return $owner === null ? null : (int) $owner;
     }

@@ -107,7 +107,7 @@ trait BelongsToOwner
                 continue;
             }
 
-            $owner = $parent::withoutGlobalScopes()->whereKey($id)->value('user_id');
+            $owner = $parent::withoutGlobalScope(OwnerScope::class)->whereKey($id)->value('user_id');
 
             if ($owner !== null) {
                 return (int) $owner;
@@ -161,7 +161,7 @@ trait BelongsToOwner
                 continue;
             }
 
-            $parentOwner = $parent::withoutGlobalScopes()->whereKey($attributes[$column])->value('user_id');
+            $parentOwner = $parent::withoutGlobalScope(OwnerScope::class)->whereKey($attributes[$column])->value('user_id');
 
             if ($parentOwner !== null && (int) $parentOwner !== (int) $ownerId) {
                 throw ValidationException::withMessages([

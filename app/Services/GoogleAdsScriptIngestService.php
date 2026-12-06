@@ -100,6 +100,10 @@ class GoogleAdsScriptIngestService
             ->first(fn (GoogleAdsAccount $account): bool => $account->customerIdDigits() === $digits);
 
         if ($account) {
+            if ($account->trashed()) {
+                $account->restore();
+            }
+
             return $account;
         }
 

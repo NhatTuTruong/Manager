@@ -11,11 +11,12 @@ use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Validation\ValidationException;
 
 class AdCost extends Model
 {
-    use BelongsToOwner;
+    use BelongsToOwner, SoftDeletes;
 
     protected $fillable = [
         'store_id',
@@ -80,6 +81,10 @@ class AdCost extends Model
         });
 
         static::deleting(function (AdCost $adCost): void {
+            if ($adCost->isForceDeleting()) {
+                return;
+            }
+
             static::ensureMonthIsOpen($adCost->period_date, $adCost->user_id);
         });
     }
@@ -120,6 +125,11 @@ class AdCost extends Model
                 ->whereColumn('duplicate_costs.period_date', 'ad_costs.period_date')
                 ->whereColumn('duplicate_costs.source', 'ad_costs.source')
                 ->whereColumn('duplicate_campaigns.external_campaign_id', 'original_campaigns.external_campaign_id')
+                ->whereNull('duplicate_costs.deleted_at')
+                ->whereNull('duplicate_campaigns.deleted_at')
+                ->whereNull('duplicate_accounts.deleted_at')
+                ->whereNull('original_campaigns.deleted_at')
+                ->whereNull('original_accounts.deleted_at')
                 ->whereNotNull('original_campaigns.external_campaign_id')
                 ->where('original_campaigns.external_campaign_id', '!=', '')
                 ->whereNotNull('original_accounts.customer_id')

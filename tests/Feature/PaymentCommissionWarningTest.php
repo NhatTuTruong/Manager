@@ -9,6 +9,7 @@ use App\Models\Commission;
 use App\Models\Payment;
 use App\Models\Store;
 use App\Models\User;
+use App\Support\DisplayCurrency;
 use App\Support\PaymentCommissionBalance;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -206,5 +207,40 @@ class PaymentCommissionWarningTest extends TestCase
             ->assertDontSee('Số tiền thanh toán lớn hơn hoa hồng còn lại')
             ->call('create')
             ->assertHasNoFormErrors();
+    }
+
+    public function test_payment_period_hints_use_the_store_currency(): void
+    {
+        $store = Store::query()->create(['name' => 'EUR Brand', 'currency' => 'EUR']);
+        $month = now()->subMonth()->startOfMonth();
+        Commission::query()->create([
+            'store_id' => $store->id,
+            'occurred_on' => $month->toDateString(),
+            'amount' => 55,
+            'currency' => 'EUR',
+            'status' => CommissionStatus::Approved,
+        ]);
+        Payment::query()->create([
+            'store_id' => $store->id,
+            'paid_on' => now()->toDateString(),
+            'amount' => 20,
+            'currency' => 'EUR',
+        ]);
+
+        DisplayCurrency::set('VND');
+
+        Livewire::test(CreatePayment::class)
+            ->fillForm([
+                'store_id' => $store->id,
+                'paid_on' => now()->toDateString(),
+                'currency' => 'EUR',
+                'periods' => [
+                    ['period_month' => $month->toDateString(), 'amount' => 10],
+                ],
+            ])
+            ->assertSee('Hoa hồng lũy kế: €55.00')
+            ->assertSee('Tổng hoa hồng còn phải nhận: €35.00')
+            ->assertSee('Hoa hồng đã duyệt tháng '.$month->format('m/Y').': €55.00')
+            ->assertDontSee('Hoa hồng lũy kế: $');
     }
 }

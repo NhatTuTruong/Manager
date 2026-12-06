@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\CommissionStatus;
 use App\Models\Commission;
 use App\Models\Payment;
+use App\Models\PaymentPeriod;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -58,11 +59,7 @@ class PaymentCommissionAllocator
                 continue;
             }
 
-            $line = $this->converter->convert(
-                (float) $commission->amount,
-                $commission->currency ?? 'USD',
-                $currency,
-            );
+            $line = $this->amountInCurrency($commission, $currency);
             $sums[$month] = round(($sums[$month] ?? 0) + $line, 2);
         }
 
@@ -122,6 +119,10 @@ class PaymentCommissionAllocator
 
             if ($ids !== []) {
                 $this->recalculate($locked);
+            } else {
+                $locked->amount_usd = $this->converter->toUsd((float) $locked->amount, $locked->currency ?? 'USD');
+                $locked->saveQuietly();
+                $locked->refreshPeriodUsd();
             }
         });
     }
@@ -148,7 +149,7 @@ class PaymentCommissionAllocator
 
         $total = round((float) array_sum($sums), 2);
         $payment->amount = $total;
-        $payment->amount_usd = $this->converter->toUsd($total, $currency);
+        $payment->amount_usd = $this->recordedUsd($commissions);
         $payment->saveQuietly();
         $payment->syncPeriods(collect($sums)
             ->map(fn (float $amount, string $month): array => [
@@ -219,6 +220,96 @@ class PaymentCommissionAllocator
         if ($payment instanceof Payment) {
             $this->recalculate($payment);
         }
+    }
+
+    /**
+     * USD already stored on each commission. A later exchange-rate change must not
+     * reprice a payment that settles those commissions.
+     *
+     * @param  Collection<int, Commission>  $commissions
+     */
+    public function recordedUsd(Collection $commissions): float
+    {
+        return round((float) $commissions->sum(function (Commission $commission): float {
+            if ($commission->amount_usd !== null && $commission->amount_usd !== '') {
+                return (float) $commission->amount_usd;
+            }
+
+            return $this->converter->toUsd((float) $commission->amount, $commission->currency ?? 'USD');
+        }), 2);
+    }
+
+    /**
+     * Historical USD when this payment amount is exactly the linked commissions.
+     * A hand-edited amount keeps a fresh conversion instead.
+     */
+    public function usdMatchingAmount(Payment $payment): ?float
+    {
+        $commissions = $payment->commissions()->get();
+
+        if ($commissions->isEmpty() || $payment->amount === null) {
+            return null;
+        }
+
+        $expected = round((float) array_sum($this->sumsByMonth($commissions, $payment->currency ?? 'USD')), 2);
+
+        if (abs($expected - (float) $payment->amount) >= 0.01) {
+            return null;
+        }
+
+        return $this->recordedUsd($commissions);
+    }
+
+    public function usdMatchingPeriod(PaymentPeriod $period): ?float
+    {
+        $payment = $period->payment;
+
+        if (! $payment instanceof Payment || $period->period_month === null || $period->amount === null) {
+            return null;
+        }
+
+        $start = Carbon::parse($period->period_month)->startOfMonth();
+        $end = $start->copy()->endOfMonth();
+        $commissions = $payment->commissions()
+            ->whereDate('occurred_on', '>=', $start->toDateString())
+            ->whereDate('occurred_on', '<=', $end->toDateString())
+            ->get();
+
+        if ($commissions->isEmpty()) {
+            return null;
+        }
+
+        $expected = round((float) array_sum($this->sumsByMonth($commissions, $payment->currency ?? 'USD')), 2);
+
+        if (abs($expected - (float) $period->amount) >= 0.01) {
+            return null;
+        }
+
+        return $this->recordedUsd($commissions);
+    }
+
+    /**
+     * Native amount when the currencies match. Otherwise convert the USD stored
+     * on the commission, so a rate change does not rewrite an old commission.
+     */
+    public function amountInCurrency(Commission $commission, string $currency): float
+    {
+        $currency = strtoupper($currency);
+        $source = strtoupper((string) ($commission->currency ?: 'USD'));
+
+        if ($source === $currency) {
+            return round((float) $commission->amount, 2);
+        }
+
+        $usd = ($commission->amount_usd !== null && $commission->amount_usd !== '')
+            ? (float) $commission->amount_usd
+            : $this->converter->toUsd((float) $commission->amount, $source);
+
+        if ($currency === 'USD') {
+            return round($usd, 2);
+        }
+
+        return $this->converter->convert($usd, 'USD', $currency);
     }
 
     /**

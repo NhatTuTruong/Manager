@@ -4,16 +4,18 @@ namespace App\Models;
 
 use App\Enums\PaymentMethod;
 use App\Models\Concerns\BelongsToOwner;
+use App\Models\Concerns\CascadesSoftDelete;
 use App\Services\CurrencyConverter;
 use App\Services\PaymentCommissionAllocator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 class Payment extends Model
 {
-    use BelongsToOwner;
+    use BelongsToOwner, CascadesSoftDelete, SoftDeletes;
 
     protected $fillable = [
         'store_id',
@@ -44,10 +46,16 @@ class Payment extends Model
         });
 
         static::saving(function (Payment $payment): void {
-            if ($payment->amount !== null) {
-                $payment->amount_usd = app(CurrencyConverter::class)
-                    ->toUsd((float) $payment->amount, $payment->currency ?? 'USD');
+            if ($payment->amount === null) {
+                return;
             }
+
+            $matched = $payment->exists
+                ? app(PaymentCommissionAllocator::class)->usdMatchingAmount($payment)
+                : null;
+
+            $payment->amount_usd = $matched ?? app(CurrencyConverter::class)
+                ->toUsd((float) $payment->amount, $payment->currency ?? 'USD');
         });
 
         static::saved(function (Payment $payment): void {
@@ -142,8 +150,12 @@ class Payment extends Model
 
         foreach ($normalized as $row) {
             $month = $row['period_month'];
-            $period = $this->periods()->whereDate('period_month', $month)->first()
+            $period = $this->periods()->withTrashed()->whereDate('period_month', $month)->first()
                 ?? $this->periods()->make(['period_month' => $month]);
+
+            if ($period->trashed()) {
+                $period->restore();
+            }
             $period->amount = $row['amount'];
             $period->save();
             $keepIds[] = $period->getKey();
@@ -154,8 +166,12 @@ class Payment extends Model
 
     public function refreshPeriodUsd(): void
     {
-        $this->periods()->get()->each(function (PaymentPeriod $period): void {
-            $period->amount_usd = app(CurrencyConverter::class)
+        $allocator = app(PaymentCommissionAllocator::class);
+
+        $this->periods()->get()->each(function (PaymentPeriod $period) use ($allocator): void {
+            $period->setRelation('payment', $this);
+            $matched = $allocator->usdMatchingPeriod($period);
+            $period->amount_usd = $matched ?? app(CurrencyConverter::class)
                 ->toUsd((float) $period->amount, $this->currency ?? 'USD');
             $period->saveQuietly();
         });

@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\UserRole;
+use App\Models\Scopes\AssigneeScope;
 use App\Models\StoreAssignment;
 use App\Models\User;
 use App\Services\CurrencyConverter;
@@ -132,7 +133,7 @@ final class Tenancy
 
         // Không dùng AssigneeScope ở đây để tránh vòng lặp: bảng phân công luôn đọc
         // trực tiếp, nhân viên chưa được phân công Store nào thấy danh sách trống.
-        return StoreAssignment::query()->withoutGlobalScopes()
+        return StoreAssignment::query()->withoutGlobalScope(AssigneeScope::class)
             ->where('assignee_user_id', $userId)
             ->where('is_active', true)
             ->pluck('store_id')

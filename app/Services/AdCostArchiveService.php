@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AdCost;
 use App\Models\GoogleAdsCampaign;
+use App\Models\Scopes\OwnerScope;
 use App\Support\Tenancy;
 use DomainException;
 use Illuminate\Database\Query\Builder;
@@ -106,7 +107,7 @@ class AdCostArchiveService
      */
     public function importCost(int $campaignId, string $date, array $attributes): string
     {
-        $userId = GoogleAdsCampaign::withoutGlobalScopes()->whereKey($campaignId)->value('user_id');
+        $userId = GoogleAdsCampaign::withTrashed()->withoutGlobalScope(OwnerScope::class)->whereKey($campaignId)->value('user_id');
         $userId = $userId === null ? null : (int) $userId;
 
         return DB::transaction(function () use ($campaignId, $date, $attributes, $userId): string {
@@ -116,7 +117,7 @@ class AdCostArchiveService
                 return 'closed';
             }
 
-            $cost = AdCost::query()
+            $cost = AdCost::withTrashed()
                 ->where('google_ads_campaign_id', $campaignId)
                 ->whereDate('period_date', $date)
                 ->first() ?? new AdCost([
@@ -126,6 +127,10 @@ class AdCostArchiveService
 
             if ($cost->exists && (float) $cost->cost > 0 && (float) $attributes['cost'] === 0.0) {
                 return 'zero_cost';
+            }
+
+            if ($cost->exists && $cost->trashed()) {
+                $cost->restore();
             }
 
             $previous = $cost->exists ? clone $cost : null;

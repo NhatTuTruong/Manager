@@ -3,15 +3,17 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOwner;
+use App\Models\Scopes\OwnerScope;
 use App\Services\CurrencyConverter;
 use App\Support\DisplayCurrency;
 use App\Support\Tenancy;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** Each user has their own settings row (thresholds, exchange rate, Google Ads keys). */
 class AppSetting extends Model
 {
-    use BelongsToOwner;
+    use BelongsToOwner, SoftDeletes;
 
     /** Fallback for "1 USD = X VNĐ" when no rate has been configured. */
     public const DEFAULT_USD_VND_RATE = 26000;
@@ -31,7 +33,7 @@ class AppSetting extends Model
             return null;
         }
 
-        foreach (static::withoutGlobalScopes()->whereNotNull('user_id')->whereNotNull('google_ads_script_secret')->cursor() as $settings) {
+        foreach (static::withoutGlobalScope(OwnerScope::class)->whereNotNull('user_id')->whereNotNull('google_ads_script_secret')->cursor() as $settings) {
             $stored = (string) $settings->google_ads_script_secret;
 
             if ($stored !== '' && hash_equals($stored, $secret)) {
@@ -154,7 +156,7 @@ class AppSetting extends Model
 
     public static function employeesCanCreateStores(): bool
     {
-        $value = static::withoutGlobalScopes()
+        $value = static::withoutGlobalScope(OwnerScope::class)
             ->orderByDesc('updated_at')
             ->value('employees_can_create_stores');
 

@@ -4,11 +4,12 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToOwner;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** Exchange rates are configured by each user on their own Settings page. */
 class Currency extends Model
 {
-    use BelongsToOwner;
+    use BelongsToOwner, SoftDeletes;
 
     public static function isPersonalToOwner(): bool
     {

@@ -167,7 +167,7 @@ class StoreAssignmentListTest extends TestCase
         Livewire::test(ListStoreAssignments::class)
             ->callTableAction('delete', $assignment);
 
-        $this->assertDatabaseMissing('store_assignments', ['store_id' => $store->id]);
+        $this->assertSoftDeleted('store_assignments', ['store_id' => $store->id]);
         $this->assertDatabaseHas('stores', ['id' => $store->id]);
     }
 }

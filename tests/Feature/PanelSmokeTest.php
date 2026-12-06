@@ -206,7 +206,7 @@ class PanelSmokeTest extends TestCase
             ->callTableBulkAction('delete', $selectedCampaigns);
 
         foreach ($selectedCampaigns as $campaign) {
-            $this->assertModelMissing($campaign);
+            $this->assertSoftDeleted($campaign);
         }
 
         $this->assertModelExists($unselectedCampaign);

@@ -6,10 +6,11 @@ use App\Models\Concerns\BelongsToAssignee;
 use App\Support\Tenancy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class StoreAssignment extends Model
 {
-    use BelongsToAssignee;
+    use BelongsToAssignee, SoftDeletes;
 
     protected $fillable = [
         'assignee_user_id',

@@ -3,13 +3,17 @@
 namespace App\Models;
 
 use App\Services\CurrencyConverter;
+use App\Services\PaymentCommissionAllocator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 class PaymentPeriod extends Model
 {
+    use SoftDeletes;
+
     protected $fillable = [
         'payment_id',
         'period_month',
@@ -33,8 +37,11 @@ class PaymentPeriod extends Model
                 $period->period_month = $period->period_month->copy()->startOfMonth()->toDateString();
             }
 
+            $matched = $period->payment_id
+                ? app(PaymentCommissionAllocator::class)->usdMatchingPeriod($period)
+                : null;
             $currency = $period->payment?->currency ?? 'USD';
-            $period->amount_usd = app(CurrencyConverter::class)
+            $period->amount_usd = $matched ?? app(CurrencyConverter::class)
                 ->toUsd((float) $period->amount, $currency);
         });
     }

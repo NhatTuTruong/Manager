@@ -6,6 +6,7 @@ use App\Enums\NavGroup;
 use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Models\AppSetting;
 use App\Models\Currency;
+use App\Models\Scopes\OwnerScope;
 use App\Models\User;
 use App\Services\AdsExchangeRecalculator;
 use App\Services\CurrencyConverter;
@@ -249,7 +250,7 @@ class Settings extends Page
             AppSetting::current()->update($data);
 
             if (array_key_exists('employees_can_create_stores', $data)) {
-                AppSetting::withoutGlobalScopes()->update([
+                AppSetting::withoutGlobalScope(OwnerScope::class)->update([
                     'employees_can_create_stores' => (bool) $data['employees_can_create_stores'],
                 ]);
             }

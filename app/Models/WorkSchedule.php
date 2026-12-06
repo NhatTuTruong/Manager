@@ -4,14 +4,16 @@ namespace App\Models;
 
 use App\Enums\WorkShift;
 use App\Models\Concerns\BelongsToAssignee;
+use App\Models\Scopes\AssigneeScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Validation\ValidationException;
 
 class WorkSchedule extends Model
 {
-    use BelongsToAssignee;
+    use BelongsToAssignee, SoftDeletes;
 
     protected $table = 'work_schedules';
 
@@ -67,7 +69,7 @@ class WorkSchedule extends Model
 
         $date = $this->work_date->toDateString();
         $duplicate = static::query()
-            ->withoutGlobalScopes()
+            ->withoutGlobalScope(AssigneeScope::class)
             ->where('user_id', $this->user_id)
             ->where('assignee_user_id', $this->assignee_user_id)
             ->whereDate('work_date', $date)
