@@ -2,13 +2,13 @@
 
 namespace App\Filament\Actions;
 
-use App\Models\User;
+use App\Filament\Resources\CommissionResource;
+use App\Filament\Resources\PaymentResource;
 use App\Services\CommissionCsvService;
 use App\Services\DataImportService;
 use App\Services\PaymentCsvService;
 use Closure;
 use Filament\Actions\Action;
-use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Filament\Schemas\Components\View;
 use Filament\Support\Icons\Heroicon;
@@ -24,6 +24,7 @@ class ImportFinanceCsvAction
             sampleUrl: route('samples.commissions'),
             importer: fn (mixed $file): array => app(CommissionCsvService::class)->importUploaded($file),
             noun: 'hoa hồng',
+            visible: fn (): bool => CommissionResource::canCreate(),
         );
     }
 
@@ -36,11 +37,13 @@ class ImportFinanceCsvAction
             sampleUrl: route('samples.payments'),
             importer: fn (mixed $file): array => app(PaymentCsvService::class)->importUploaded($file),
             noun: 'thanh toán',
+            visible: fn (): bool => PaymentResource::canCreate(),
         );
     }
 
     /**
      * @param  Closure(mixed): array{imported: int, skipped: int}  $importer
+     * @param  Closure(): bool  $visible
      */
     private static function make(
         string $name,
@@ -49,11 +52,11 @@ class ImportFinanceCsvAction
         string $sampleUrl,
         Closure $importer,
         string $noun,
+        Closure $visible,
     ): Action {
         return Action::make($name)
             ->label($label)
-            ->visible(fn (): bool => (Filament::auth()->user() instanceof User)
-                && Filament::auth()->user()->canManageData())
+            ->visible($visible)
             ->modalHeading($label)
             ->modalSubmitActionLabel('Nhập')
             ->icon(Heroicon::OutlinedArrowUpTray)

@@ -27,6 +27,7 @@ use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Icons\Heroicon;
@@ -77,6 +78,9 @@ class Settings extends Page
             'display_currency',
             'table_records_per_page',
             'employees_can_create_stores',
+            'employees_can_create_commissions',
+            'employees_can_create_payments',
+            'employees_can_create_ad_costs',
         ]);
 
         $this->form->fill([
@@ -200,8 +204,23 @@ class Settings extends Page
                         Section::make('Quyền tạo dữ liệu')->schema([
                             Toggle::make('employees_can_create_stores')
                                 ->label('Cho phép nhân viên tạo Store')
-                                ->helperText('Bật: tài khoản Nhân viên (Quản lý) được tạo Store mới. Tắt: chỉ Quản trị viên được tạo Store.')
+                                ->helperText('Bật: tài khoản Quản lý được tạo Store mới và nhập file Store. Tắt: chỉ Quản trị viên. Store mới chỉ hiện với người tạo cho đến khi được phân công thêm.')
                                 ->default(true),
+                            Toggle::make('employees_can_create_commissions')
+                                ->label('Cho phép nhân viên tạo Hoa hồng')
+                                ->helperText('Bật: Quản lý được ghi và nhập hoa hồng của Store được giao. Tắt: chỉ Quản trị viên. Sửa và xóa mềm dòng đã có vẫn theo quyền của tài khoản.')
+                                ->default(true),
+                            Toggle::make('employees_can_create_payments')
+                                ->label('Cho phép nhân viên tạo Thanh toán')
+                                ->helperText('Bật: Quản lý được lập và nhập thanh toán. Tắt: chỉ Quản trị viên.')
+                                ->default(true),
+                            Toggle::make('employees_can_create_ad_costs')
+                                ->label('Cho phép nhân viên tạo Chi phí Ads')
+                                ->helperText('Bật: Quản lý được nhập chi phí Ads và file Excel Google Ads. Tắt: chỉ Quản trị viên. Script Google Ads vẫn ghi nhận như cũ.')
+                                ->default(true),
+                        ]),
+                        Section::make('Xóa dữ liệu')->schema([
+                            Text::make('Xóa mềm và khôi phục: tài khoản Quản lý vẫn làm được trên dòng mình quản lý. Xóa cứng (mất hẳn, không khôi phục) chỉ Quản trị viên.'),
                         ]),
                     ])->visible(fn (): bool => auth()->user()?->isAdmin() ?? false),
                 ]),
@@ -243,16 +262,24 @@ class Settings extends Page
         $user = auth()->user();
 
         if (! $user instanceof User || ! $user->isAdmin()) {
-            unset($data['employees_can_create_stores']);
+            foreach (AppSetting::EMPLOYEE_CREATE_FLAGS as $flag) {
+                unset($data[$flag]);
+            }
         }
 
         DB::transaction(function () use ($data, $rates): void {
             AppSetting::current()->update($data);
 
-            if (array_key_exists('employees_can_create_stores', $data)) {
-                AppSetting::withoutGlobalScope(OwnerScope::class)->update([
-                    'employees_can_create_stores' => (bool) $data['employees_can_create_stores'],
-                ]);
+            $shared = [];
+
+            foreach (AppSetting::EMPLOYEE_CREATE_FLAGS as $flag) {
+                if (array_key_exists($flag, $data)) {
+                    $shared[$flag] = (bool) $data[$flag];
+                }
+            }
+
+            if ($shared !== []) {
+                AppSetting::withoutGlobalScope(OwnerScope::class)->update($shared);
             }
 
             foreach (Currency::configurableUsdRateCodes() as $code) {

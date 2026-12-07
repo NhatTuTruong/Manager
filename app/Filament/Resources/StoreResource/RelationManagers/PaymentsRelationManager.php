@@ -64,7 +64,7 @@ class PaymentsRelationManager extends RelationManager
             ->defaultSort('paid_on', 'desc')
             ->headerActions([
                 CreateAction::make()
-                    ->visible(fn (): bool => static::userCanManageData())
+                    ->visible(fn (): bool => PaymentResource::canCreate())
                     ->using(function (array $data): Payment {
                         [$data, $periods] = PaymentResource::splitPeriodFormData($data);
                         PaymentCommissionBalance::notifyIfExceeded($data, storeId: (int) $this->getOwnerRecord()->getKey());

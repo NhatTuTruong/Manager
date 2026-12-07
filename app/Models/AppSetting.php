@@ -61,6 +61,9 @@ class AppSetting extends Model
         'display_currency',
         'table_records_per_page',
         'employees_can_create_stores',
+        'employees_can_create_commissions',
+        'employees_can_create_payments',
+        'employees_can_create_ad_costs',
         'google_ads_developer_token',
         'google_ads_client_id',
         'google_ads_client_secret',
@@ -87,6 +90,9 @@ class AppSetting extends Model
             'show_table_avatars' => 'boolean',
             'table_records_per_page' => 'integer',
             'employees_can_create_stores' => 'boolean',
+            'employees_can_create_commissions' => 'boolean',
+            'employees_can_create_payments' => 'boolean',
+            'employees_can_create_ad_costs' => 'boolean',
             'google_ads_developer_token' => 'encrypted',
             'google_ads_client_secret' => 'encrypted',
             'google_ads_refresh_token' => 'encrypted',
@@ -151,14 +157,34 @@ class AppSetting extends Model
             'display_currency' => 'USD',
             'table_records_per_page' => 50,
             'employees_can_create_stores' => true,
+            'employees_can_create_commissions' => true,
+            'employees_can_create_payments' => true,
+            'employees_can_create_ad_costs' => true,
         ];
     }
 
+    /** @var list<string> */
+    public const EMPLOYEE_CREATE_FLAGS = [
+        'employees_can_create_stores',
+        'employees_can_create_commissions',
+        'employees_can_create_payments',
+        'employees_can_create_ad_costs',
+    ];
+
     public static function employeesCanCreateStores(): bool
     {
+        return static::employeesCanCreate('employees_can_create_stores');
+    }
+
+    public static function employeesCanCreate(string $column): bool
+    {
+        if (! in_array($column, self::EMPLOYEE_CREATE_FLAGS, true)) {
+            return false;
+        }
+
         $value = static::withoutGlobalScope(OwnerScope::class)
             ->orderByDesc('updated_at')
-            ->value('employees_can_create_stores');
+            ->value($column);
 
         return $value === null ? true : (bool) $value;
     }

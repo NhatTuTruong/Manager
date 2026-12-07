@@ -2,12 +2,11 @@
 
 namespace App\Filament\Actions;
 
+use App\Filament\Resources\AdCostResource;
 use App\Models\GoogleAdsAccount;
-use App\Models\User;
 use App\Services\DataImportService;
 use App\Services\GoogleAdsCsvService;
 use Filament\Actions\Action;
-use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
@@ -20,8 +19,7 @@ class ImportGoogleAdsCsvAction
     {
         return Action::make('importGoogleAdsCsv')
             ->label('Nhập Excel Google Ads')
-            ->visible(fn (): bool => (Filament::auth()->user() instanceof User)
-                && Filament::auth()->user()->canManageData())
+            ->visible(fn (): bool => AdCostResource::canCreate())
             ->icon(Heroicon::OutlinedArrowUpTray)
             ->schema([
                 FileUpload::make('file')

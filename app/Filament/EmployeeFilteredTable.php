@@ -114,7 +114,8 @@ class EmployeeFilteredTable extends Table
                 ->modalDescription('Bản ghi sẽ bị xóa khỏi hệ thống và không thể khôi phục.')
                 ->modalSubmitActionLabel('Xóa cứng')
                 ->successNotificationTitle('Đã xóa cứng')
-                ->visible(fn (?Model $record): bool => $this->canManageTrashedRecord($record)),
+                ->visible(fn (?Model $record): bool => $this->viewerIsAdmin() && $this->canManageTrashedRecord($record))
+                ->authorize(fn (): bool => $this->viewerIsAdmin()),
         ]);
 
         $this->pushToolbarActions([
@@ -131,7 +132,8 @@ class EmployeeFilteredTable extends Table
                     ->modalDescription('Các bản ghi sẽ bị xóa khỏi hệ thống và không thể khôi phục.')
                     ->modalSubmitActionLabel('Xóa cứng')
                     ->successNotificationTitle('Đã xóa cứng')
-                    ->visible(fn (): bool => $this->viewerCanRestore()),
+                    ->visible(fn (): bool => $this->viewerIsAdmin())
+                    ->authorize(fn (): bool => $this->viewerIsAdmin()),
             ]),
         ]);
     }

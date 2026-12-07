@@ -13,11 +13,9 @@ use App\Filament\Concerns\RestrictsDataManagement;
 use App\Filament\Pages\GmailConnection;
 use App\Filament\Resources\StoreResource\Pages;
 use App\Filament\Resources\StoreResource\RelationManagers;
-use App\Models\AppSetting;
 use App\Models\Currency;
 use App\Models\EmailTemplate;
 use App\Models\Store;
-use App\Models\User;
 use App\Services\PaymentReminderService;
 use App\Services\StoreMetricsService;
 use App\Support\Money;
@@ -29,7 +27,6 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
-use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
@@ -402,13 +399,7 @@ class StoreResource extends Resource
 
     public static function canCreate(): bool
     {
-        $user = Filament::auth()->user();
-
-        if (! $user instanceof User || ! $user->canManageData()) {
-            return false;
-        }
-
-        return $user->isAdmin() || AppSetting::employeesCanCreateStores();
+        return static::allowsEmployeeCreate('employees_can_create_stores');
     }
 
     public static function getPages(): array

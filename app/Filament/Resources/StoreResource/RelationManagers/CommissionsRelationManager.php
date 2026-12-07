@@ -60,7 +60,7 @@ class CommissionsRelationManager extends RelationManager
                 TextColumn::make('order_reference')->label('Mã đơn')->badge()->separator(',')->toggleable(),
             ])
             ->defaultSort('occurred_on', 'desc')
-            ->headerActions([CreateAction::make()->visible(fn (): bool => static::userCanManageData())])
+            ->headerActions([CreateAction::make()->visible(fn (): bool => CommissionResource::canCreate())])
             ->recordActions([
                 EditAction::make()->visible(fn (): bool => static::userCanManageData()),
                 DeleteAction::make()->visible(fn (): bool => static::userCanManageData()),

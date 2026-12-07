@@ -144,6 +144,11 @@ class AdCostResource extends Resource
             ]);
     }
 
+    public static function canCreate(): bool
+    {
+        return static::allowsEmployeeCreate('employees_can_create_ad_costs');
+    }
+
     public static function getPages(): array
     {
         return [

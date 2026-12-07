@@ -4,6 +4,7 @@ namespace App\Filament\Resources\StoreResource\RelationManagers;
 
 use App\Enums\AdCostSource;
 use App\Filament\Concerns\ChecksDataManagement;
+use App\Filament\Resources\AdCostResource;
 use App\Models\AdCost;
 use App\Support\Money;
 use Filament\Actions\CreateAction;
@@ -51,7 +52,7 @@ class AdCostsRelationManager extends RelationManager
                 TextColumn::make('source')->label('Nguồn')->badge(),
             ])
             ->defaultSort('period_date', 'desc')
-            ->headerActions([CreateAction::make()->visible(fn (): bool => static::userCanManageData())])
+            ->headerActions([CreateAction::make()->visible(fn (): bool => AdCostResource::canCreate())])
             ->recordActions([
                 EditAction::make()
                     ->visible(fn (): bool => static::userCanManageData())

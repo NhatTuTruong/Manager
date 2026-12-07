@@ -136,6 +136,11 @@ class PaymentResource extends Resource
             ]);
     }
 
+    public static function canCreate(): bool
+    {
+        return static::allowsEmployeeCreate('employees_can_create_payments');
+    }
+
     public static function getPages(): array
     {
         return [

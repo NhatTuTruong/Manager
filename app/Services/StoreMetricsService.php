@@ -9,6 +9,7 @@ use App\Models\Commission;
 use App\Models\PaymentPeriod;
 use App\Models\Store;
 use App\Support\Money;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -152,12 +153,10 @@ class StoreMetricsService
             ->groupBy('period_month')
             ->pluck('total', 'period_month');
 
-        $payments = PaymentPeriod::query()
-            ->whereDate('period_month', '>=', $start)
-            ->when($storeIds !== null, fn ($query) => $query->whereHas(
-                'payment',
-                fn ($payment) => $payment->whereIn('store_id', $storeIds),
-            ))
+        $payments = $this->constrainPaymentsToStores(
+            PaymentPeriod::query()->whereDate('period_month', '>=', $start),
+            $storeIds,
+        )
             ->get(['period_month', 'amount_usd'])
             ->groupBy(fn (PaymentPeriod $period) => $period->period_month->format('Y-m'))
             ->map(fn ($rows) => (float) $rows->sum('amount_usd'));
@@ -246,13 +245,12 @@ class StoreMetricsService
     public function dashboardTotals(?Carbon $from = null, ?Carbon $until = null, ?array $storeIds = null): array
     {
         $commissionsQuery = Commission::query()->where('status', '!=', CommissionStatus::Rejected);
-        $paymentsQuery = PaymentPeriod::query();
+        $paymentsQuery = $this->constrainPaymentsToStores(PaymentPeriod::query(), $storeIds);
         $adsQuery = AdCost::query()->withoutDuplicateConnections();
 
         if ($storeIds !== null) {
             $commissionsQuery->whereIn('store_id', $storeIds);
             $adsQuery->whereIn('store_id', $storeIds);
-            $paymentsQuery->whereHas('payment', fn ($payment) => $payment->whereIn('store_id', $storeIds));
         }
 
         if ($from && $until) {
@@ -378,5 +376,27 @@ class StoreMetricsService
         });
 
         return $items;
+    }
+
+    /**
+     * Payment periods have no store of their own. Always go through the payment
+     * so an employee only counts money on stores assigned to them.
+     *
+     * @param  Builder<PaymentPeriod>  $query
+     * @param  list<int>|null  $storeIds
+     * @return Builder<PaymentPeriod>
+     */
+    private function constrainPaymentsToStores(Builder $query, ?array $storeIds): Builder
+    {
+        return $query->whereHas('payment', function (Builder $payment) use ($storeIds): void {
+            if ($storeIds === null) {
+                return;
+            }
+
+            $payment->whereIn(
+                $payment->qualifyColumn('store_id'),
+                $storeIds === [] ? [-1] : $storeIds,
+            );
+        });
     }
 }
