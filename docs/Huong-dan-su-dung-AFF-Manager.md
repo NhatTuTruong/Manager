@@ -199,7 +199,7 @@ Khi mở một Store đã lưu, phía trên form là bảng số **toàn thời 
 | Đã nhận | Tổng USD các kỳ thanh toán |
 | Còn lại | Hoa hồng − Đã nhận |
 | Chi phí Ads | Tổng USD chi phí Ads |
-| LN tạm tính | Hoa hồng − Chi phí Ads |
+| LN tạm tính | Hoa hồng đã duyệt + hoa hồng đã thanh toán − Chi phí Ads |
 
 Nhãn đánh giá cạnh tên Store được tính lại mỗi lần bạn mở trang sửa Store.
 
@@ -495,7 +495,7 @@ Bốn ô đầu là **cả đời**, không phải tháng này:
 - Hoa hồng = hoa hồng không bị từ chối của tháng đó
 - Chi phí Ads = Ads của tháng đó
 - Đã nhận = kỳ thanh toán của tháng đó
-- LN tạm tính = Hoa hồng − Chi phí Ads của cùng tháng (không trừ tiền đã nhận, và **có tính** hoa hồng chờ duyệt)
+- LN tạm tính = Hoa hồng đã duyệt + hoa hồng đã thanh toán − Chi phí Ads của cùng tháng. Hoa hồng chờ duyệt và đang xử lý không tính vào lãi.
 
 **Chi tiết theo Store** cũng là cả đời, xếp Store lãi tạm tính cao trước:
 
@@ -505,12 +505,12 @@ Bốn ô đầu là **cả đời**, không phải tháng này:
 | Đã nhận | Kỳ thanh toán |
 | Còn lại | Hoa hồng − Đã nhận |
 | Chi phí Ads | Ads của Store |
-| LN tạm tính | Hoa hồng − Chi phí Ads |
+| LN tạm tính | Hoa hồng đã duyệt + hoa hồng đã thanh toán − Chi phí Ads |
 | ROI | LN tạm tính / Chi phí Ads × 100. Không có Ads thì để trống |
 
 **Xuất CSV** gồm ba phần: bốn ô tổng, bảng tháng, bảng Store.
 
-Khác với trang Doanh thu: Báo cáo tính lãi tạm tính bằng **mọi hoa hồng không bị từ chối**, còn Doanh thu chỉ lấy **Đã duyệt + Đã thanh toán**. Vì vậy cùng một Store, cùng một tháng, hai trang có thể ra hai số LN tạm tính khác nhau.
+LN tạm tính và ROI trên báo cáo dùng cùng công thức với trang Doanh thu: hoa hồng đã duyệt cộng hoa hồng đã thanh toán, rồi trừ chi phí Ads.
 
 ---
 

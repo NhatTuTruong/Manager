@@ -32,7 +32,7 @@ class EditStore extends EditRecord
     {
         $metrics = app(StoreMetricsService::class)->forStore($this->getRecord());
         $evaluation = app(StoreEvaluator::class)->refresh($this->getRecord());
-        $profit = (float) $metrics['estimated_profit'];
+        $profit = (float) $metrics['recognized_profit'];
         $unpaid = (float) $metrics['unpaid_usd'];
         $ratio = $metrics['commission_ads_ratio'];
 

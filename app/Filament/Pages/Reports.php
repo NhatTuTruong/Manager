@@ -131,7 +131,15 @@ class Reports extends Page
         $metrics = app(StoreMetricsService::class);
         $storeIds = $this->filteredStoreIds();
         $monthly = $metrics->monthlyTrend(8, $storeIds);
-        $stores = $metrics->forAllStores(storeIds: $storeIds)->sortByDesc('estimated_profit')->values();
+        $stores = $metrics->forAllStores(storeIds: $storeIds)
+            ->map(function (array $row): array {
+                $row['estimated_profit'] = $row['recognized_profit'];
+                $row['estimated_roi'] = $row['recognized_roi'];
+
+                return $row;
+            })
+            ->sortByDesc('estimated_profit')
+            ->values();
         $storeAds = (float) $stores->sum('ads_usd');
         $storeProfit = (float) $stores->sum('estimated_profit');
 

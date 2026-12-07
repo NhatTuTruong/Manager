@@ -29,8 +29,10 @@ class StoreMetricsService
      *     impressions: int,
      *     conversions: int,
      *     estimated_profit: float,
+     *     recognized_profit: float,
      *     actual_profit: float,
      *     estimated_roi: float|null,
+     *     recognized_roi: float|null,
      *     actual_roi: float|null,
      *     avg_cpc: float|null,
      *     commission_ads_ratio: float|null
@@ -70,6 +72,10 @@ class StoreMetricsService
             ->where('status', CommissionStatus::Paid)
             ->sum('amount_usd');
 
+        $recognized = (clone $commissionQuery)
+            ->whereIn('status', [CommissionStatus::Approved, CommissionStatus::Paid])
+            ->sum('amount_usd');
+
         $payments = (clone $paymentQuery)->sum('payment_periods.amount_usd');
         $ads = (float) (clone $adQuery)->sum('cost_usd');
         $clicks = (int) (clone $adQuery)->sum('clicks');
@@ -77,6 +83,7 @@ class StoreMetricsService
         $conversions = (int) (clone $adQuery)->sum('conversions');
 
         $estimatedProfit = (float) $commissions - $ads;
+        $recognizedProfit = (float) $recognized - $ads;
         $actualProfit = (float) $payments - $ads;
 
         return [
@@ -91,8 +98,10 @@ class StoreMetricsService
             'impressions' => $impressions,
             'conversions' => $conversions,
             'estimated_profit' => round($estimatedProfit, 2),
+            'recognized_profit' => round($recognizedProfit, 2),
             'actual_profit' => round($actualProfit, 2),
             'estimated_roi' => $ads > 0 ? round(($estimatedProfit / $ads) * 100, 2) : null,
+            'recognized_roi' => $ads > 0 ? round(($recognizedProfit / $ads) * 100, 2) : null,
             'actual_roi' => $ads > 0 ? round(($actualProfit / $ads) * 100, 2) : null,
             'avg_cpc' => $clicks > 0 && $ads > 0 ? round($ads / $clicks, 4) : null,
             'commission_ads_ratio' => $ads > 0 ? round((float) $commissions / $ads, 4) : ($commissions > 0 ? INF : null),
@@ -119,6 +128,9 @@ class StoreMetricsService
     }
 
     /**
+     * Monthly profit is approved plus paid commissions, minus ads.
+     * The commissions total still includes every status except rejected.
+     *
      * @param  list<int>|null  $storeIds
      * @return array<string, array{commissions: float, ads: float, payments: float, profit: float}>
      */
@@ -146,6 +158,14 @@ class StoreMetricsService
             ->groupBy('period_month')
             ->pluck('total', 'period_month');
 
+        $recognized = Commission::query()
+            ->select('period_month', DB::raw('SUM(amount_usd) as total'))
+            ->whereIn('status', [CommissionStatus::Approved, CommissionStatus::Paid])
+            ->where('occurred_on', '>=', $start)
+            ->when($storeIds !== null, fn ($query) => $query->whereIn('store_id', $storeIds))
+            ->groupBy('period_month')
+            ->pluck('total', 'period_month');
+
         $ads = AdCost::query()->withoutDuplicateConnections()
             ->select('period_month', DB::raw('SUM(cost_usd) as total'))
             ->where('period_date', '>=', $start)
@@ -165,7 +185,7 @@ class StoreMetricsService
             $keys[$month]['commissions'] = (float) ($commissions[$month] ?? 0);
             $keys[$month]['ads'] = (float) ($ads[$month] ?? 0);
             $keys[$month]['payments'] = (float) ($payments[$month] ?? 0);
-            $keys[$month]['profit'] = $keys[$month]['commissions'] - $keys[$month]['ads'];
+            $keys[$month]['profit'] = round((float) ($recognized[$month] ?? 0) - $keys[$month]['ads'], 2);
         }
 
         return $keys;
