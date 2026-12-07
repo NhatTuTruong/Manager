@@ -22,7 +22,7 @@ class GoogleAdsApiSyncTest extends TestCase
         parent::setUp();
 
         $this->seed();
-        Store::query()->firstOrCreate(['name' => 'NIIMBOT']);
+        Store::query()->firstOrCreate(['name' => 'Project Demo']);
     }
 
     public function test_guest_cannot_start_google_ads_oauth(): void
@@ -71,7 +71,7 @@ class GoogleAdsApiSyncTest extends TestCase
                     'results' => [[
                         'campaign' => [
                             'id' => '555001',
-                            'name' => 'NIIMBOT Search',
+                            'name' => 'Project Demo Search',
                             'status' => 'ENABLED',
                         ],
                         'metrics' => [
@@ -93,7 +93,7 @@ class GoogleAdsApiSyncTest extends TestCase
 
         $campaign = GoogleAdsCampaign::query()->where('external_campaign_id', '555001')->first();
         $this->assertNotNull($campaign);
-        $this->assertSame('NIIMBOT', $campaign->store?->name);
+        $this->assertSame('Project Demo', $campaign->store?->name);
 
         $cost = AdCost::query()->where('google_ads_campaign_id', $campaign->id)->whereDate('period_date', $today)->first();
         $this->assertNotNull($cost);

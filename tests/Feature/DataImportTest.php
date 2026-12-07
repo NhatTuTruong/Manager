@@ -26,7 +26,7 @@ class DataImportTest extends TestCase
 
         $this->seed();
         $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());
-        Store::query()->firstOrCreate(['name' => 'NIIMBOT']);
+        Store::query()->firstOrCreate(['name' => 'Project Demo']);
     }
 
     public function test_history_lists_imports_and_restore_reverts_updates_and_inserts(): void
@@ -135,7 +135,7 @@ class DataImportTest extends TestCase
     public function test_commission_import_records_unknown_store_errors_but_imports_valid_rows(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'import');
-        file_put_contents($path, "store,occurred_on,amount,status,order_reference\nNIIMBOT,2026-11-01,25,pending,IMPORT-OK\nUnknown Brand,2026-11-02,12,pending,IMPORT-BAD\n");
+        file_put_contents($path, "store,occurred_on,amount,status,order_reference\nProject Demo,2026-11-01,25,pending,IMPORT-OK\nUnknown Brand,2026-11-02,12,pending,IMPORT-BAD\n");
 
         $result = app(DataImportService::class)->run(
             'commissions',
@@ -154,7 +154,7 @@ class DataImportTest extends TestCase
 
     private function commission(string $reference, int $amount, ?Store $store = null): Commission
     {
-        $store ??= Store::query()->where('name', 'NIIMBOT')->firstOrFail();
+        $store ??= Store::query()->where('name', 'Project Demo')->firstOrFail();
 
         return Commission::query()->create([
             'store_id' => $store->id,
@@ -169,7 +169,7 @@ class DataImportTest extends TestCase
     private function importCommissions(): DataImport
     {
         $path = tempnam(sys_get_temp_dir(), 'import');
-        file_put_contents($path, "store,occurred_on,amount,status,order_reference\nNIIMBOT,2026-11-01,25,pending,IMPORT-EXISTING\nNIIMBOT,2026-11-02,12,pending,IMPORT-NEW\n");
+        file_put_contents($path, "store,occurred_on,amount,status,order_reference\nProject Demo,2026-11-01,25,pending,IMPORT-EXISTING\nProject Demo,2026-11-02,12,pending,IMPORT-NEW\n");
 
         try {
             app(DataImportService::class)->run('commissions', 'hoa-hong.csv', fn (): array => app(CommissionCsvService::class)->importFromPath($path));

@@ -19,10 +19,10 @@ class GoogleAdsXlsxImportTest extends TestCase
         parent::setUp();
 
         $this->seed();
-        Store::query()->firstOrCreate(['name' => 'NIIMBOT']);
+        Store::query()->firstOrCreate(['name' => 'Project Demo']);
     }
 
-    public function test_sample_campaign_xlsx_imports_niimbot_cost_and_skips_totals(): void
+    public function test_sample_campaign_xlsx_imports_Project Demo_cost_and_skips_totals(): void
     {
         $path = base_path('docs/Báo cáo chiến dịch.xlsx');
         $this->assertFileExists($path);
@@ -33,9 +33,9 @@ class GoogleAdsXlsxImportTest extends TestCase
         $this->assertSame(3, $stats['costs']);
         $this->assertSame(2, $stats['skipped_unmapped']);
 
-        $campaign = GoogleAdsCampaign::query()->where('name', 'Niimbot (Key) 6/11/2026')->first();
+        $campaign = GoogleAdsCampaign::query()->where('name', 'Project Demo (Key) 6/11/2026')->first();
         $this->assertNotNull($campaign);
-        $this->assertSame('NIIMBOT', $campaign->store?->name);
+        $this->assertSame('Project Demo', $campaign->store?->name);
         $this->assertSame('enabled', $campaign->status);
 
         $cost = AdCost::query()->where('google_ads_campaign_id', $campaign->id)->first();

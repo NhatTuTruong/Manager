@@ -101,7 +101,7 @@ class HrModuleTest extends TestCase
 
         $task = EmployeeTask::query()->create([
             'assignee_user_id' => $this->employee->id,
-            'title' => 'Kiểm tra hoa hồng NIIMBOT',
+            'title' => 'Kiểm tra hoa hồng Project Demo',
             'status' => EmployeeTaskStatus::Todo,
         ]);
 

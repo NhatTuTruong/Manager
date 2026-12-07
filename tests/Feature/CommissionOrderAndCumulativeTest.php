@@ -23,7 +23,7 @@ class CommissionOrderAndCumulativeTest extends TestCase
 
         $this->seed();
         $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());
-        Store::query()->firstOrCreate(['name' => 'NIIMBOT']);
+        Store::query()->firstOrCreate(['name' => 'Project Demo']);
     }
 
     public function test_create_commission_defaults_currency_from_store_but_allows_override(): void
@@ -39,7 +39,7 @@ class CommissionOrderAndCumulativeTest extends TestCase
 
     public function test_create_commission_accepts_order_count_and_multiple_order_codes(): void
     {
-        $store = Store::query()->where('name', 'NIIMBOT')->firstOrFail();
+        $store = Store::query()->where('name', 'Project Demo')->firstOrFail();
 
         Livewire::test(CreateCommission::class)
             ->fillForm([
@@ -63,7 +63,7 @@ class CommissionOrderAndCumulativeTest extends TestCase
 
     public function test_order_count_defaults_to_number_of_order_codes(): void
     {
-        $store = Store::query()->where('name', 'NIIMBOT')->firstOrFail();
+        $store = Store::query()->where('name', 'Project Demo')->firstOrFail();
 
         $commission = Commission::query()->create([
             'store_id' => $store->id,
@@ -111,7 +111,7 @@ class CommissionOrderAndCumulativeTest extends TestCase
 
     public function test_cumulative_commission_sums_per_store_up_to_each_row(): void
     {
-        $store = Store::query()->where('name', 'NIIMBOT')->firstOrFail();
+        $store = Store::query()->where('name', 'Project Demo')->firstOrFail();
         Commission::query()->where('store_id', $store->id)->delete();
 
         $first = Commission::query()->create([
@@ -147,7 +147,7 @@ class CommissionOrderAndCumulativeTest extends TestCase
             'order_reference' => 'CUM-3',
         ]);
 
-        $other = Store::query()->where('name', '!=', 'NIIMBOT')->firstOrFail();
+        $other = Store::query()->where('name', '!=', 'Project Demo')->firstOrFail();
         Commission::query()->create([
             'store_id' => $other->id,
             'occurred_on' => '2026-04-01',
@@ -179,7 +179,7 @@ class CommissionOrderAndCumulativeTest extends TestCase
 
     public function test_bulk_action_changes_status_of_selected_commissions(): void
     {
-        $store = Store::query()->where('name', 'NIIMBOT')->firstOrFail();
+        $store = Store::query()->where('name', 'Project Demo')->firstOrFail();
 
         $selected = Commission::query()->create([
             'store_id' => $store->id,
@@ -211,7 +211,7 @@ class CommissionOrderAndCumulativeTest extends TestCase
     public function test_commission_csv_imports_multiple_codes_and_order_count(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'cum');
-        file_put_contents($path, "Store,Ngày phát sinh,Số tiền,Mã đơn,Số lượng đơn\nNIIMBOT,01/11/2026,18,\"AA-1, AA-2\",5\n");
+        file_put_contents($path, "Store,Ngày phát sinh,Số tiền,Mã đơn,Số lượng đơn\nProject Demo,01/11/2026,18,\"AA-1, AA-2\",5\n");
 
         $stats = app(CommissionCsvService::class)->importFromPath($path);
         unlink($path);

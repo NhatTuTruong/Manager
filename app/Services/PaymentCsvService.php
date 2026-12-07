@@ -26,7 +26,7 @@ class PaymentCsvService
             fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, $headers);
             fputcsv($out, [
-                'NIIMBOT',
+                'Project Demo',
                 now()->format('d/m/Y'),
                 '150.00',
                 'USD',

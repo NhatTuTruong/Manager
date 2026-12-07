@@ -35,7 +35,7 @@ class GoogleAdsAutoSyncTest extends TestCase
         $path = tempnam(sys_get_temp_dir(), 'ads');
         file_put_contents($path, <<<'CSV'
 Campaign,Campaign ID,Day,Cost,Clicks,Customer ID
-NIIMBOT Search,910001,2026-11-01,11,4,123-456-7890
+Project Demo Search,910001,2026-11-01,11,4,123-456-7890
 Other Search,910002,2026-11-01,99,9,999-999-9999
 CSV);
 
@@ -79,7 +79,7 @@ CSV);
             {
                 return [[
                     'filename' => 'report.csv',
-                    'contents' => "Campaign,Campaign ID,Day,Cost,Clicks,Customer ID\nNIIMBOT Auto,920001,2026-11-03,18,6,123-456-7890\nSkip Brand,920002,2026-11-03,40,8,888-888-8888\n",
+                    'contents' => "Campaign,Campaign ID,Day,Cost,Clicks,Customer ID\nProject Demo Auto,920001,2026-11-03,18,6,123-456-7890\nSkip Brand,920002,2026-11-03,40,8,888-888-8888\n",
                 ]];
             }
         });

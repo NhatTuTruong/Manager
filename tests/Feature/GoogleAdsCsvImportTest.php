@@ -19,7 +19,7 @@ class GoogleAdsCsvImportTest extends TestCase
         parent::setUp();
 
         $this->seed();
-        Store::query()->firstOrCreate(['name' => 'NIIMBOT']);
+        Store::query()->firstOrCreate(['name' => 'Project Demo']);
         Store::query()->firstOrCreate(['name' => 'AwinHome']);
     }
 
@@ -29,7 +29,7 @@ class GoogleAdsCsvImportTest extends TestCase
 Campaign report
 Nov 1, 2026 - Nov 7, 2026
 Campaign,Campaign ID,Day,Cost,Impressions,Clicks,Conversions,Conv. value,Currency code,Customer ID
-NIIMBOT Search,900001,2026-11-01,40.50,1000,50,2,80.00,USD,123-456-7890
+Project Demo Search,900001,2026-11-01,40.50,1000,50,2,80.00,USD,123-456-7890
 AwinHome Brand,900002,2026-11-01,12.00,200,10,1,20.00,USD,123-456-7890
 Unknown Brand,900003,2026-11-01,8.00,80,4,0,0,USD,123-456-7890
 Total,--,2026-11-01,60.50,1280,64,3,100.00,USD,123-456-7890
@@ -41,11 +41,11 @@ CSV);
         $this->assertSame(3, $stats['costs']);
         $this->assertSame(1, $stats['skipped_unmapped']);
 
-        $niimbot = GoogleAdsCampaign::query()->where('external_campaign_id', '900001')->first();
-        $this->assertNotNull($niimbot);
-        $this->assertSame('NIIMBOT', $niimbot->store?->name);
+        $Project Demo = GoogleAdsCampaign::query()->where('external_campaign_id', '900001')->first();
+        $this->assertNotNull($Project Demo);
+        $this->assertSame('Project Demo', $Project Demo->store?->name);
 
-        $cost = AdCost::query()->where('google_ads_campaign_id', $niimbot->id)->first();
+        $cost = AdCost::query()->where('google_ads_campaign_id', $Project Demo->id)->first();
         $this->assertNotNull($cost);
         $this->assertSame(AdCostSource::GoogleAds, $cost->source);
         $this->assertSame('40.50', $cost->cost);
@@ -62,10 +62,10 @@ CSV);
     public function test_reimport_updates_existing_cost_for_same_campaign_and_day(): void
     {
         $csv = app(GoogleAdsCsvService::class);
-        $first = $this->tempCsv("Campaign,Campaign ID,Day,Cost,Clicks\nNIIMBOT Search,900001,2026-11-01,10,5\n");
+        $first = $this->tempCsv("Campaign,Campaign ID,Day,Cost,Clicks\nProject Demo Search,900001,2026-11-01,10,5\n");
         $csv->importFromPath($first);
 
-        $second = $this->tempCsv("Campaign,Campaign ID,Day,Cost,Clicks\nNIIMBOT Search,900001,2026-11-01,25,20\n");
+        $second = $this->tempCsv("Campaign,Campaign ID,Day,Cost,Clicks\nProject Demo Search,900001,2026-11-01,25,20\n");
         $csv->importFromPath($second);
 
         $this->assertSame(1, AdCost::query()->where('google_ads_campaign_id', GoogleAdsCampaign::query()->where('external_campaign_id', '900001')->value('id'))->count());
@@ -74,7 +74,7 @@ CSV);
 
     public function test_vietnamese_headers_are_accepted(): void
     {
-        $path = $this->tempCsv("Chiến dịch,Mã chiến dịch,Ngày,Chi phí,Số lần hiển thị,Số lần nhấp\nNIIMBOT Brand,900010,01/11/2026,15,500,25\n");
+        $path = $this->tempCsv("Chiến dịch,Mã chiến dịch,Ngày,Chi phí,Số lần hiển thị,Số lần nhấp\nProject Demo Brand,900010,01/11/2026,15,500,25\n");
 
         $stats = app(GoogleAdsCsvService::class)->importFromPath($path);
 
@@ -84,7 +84,7 @@ CSV);
 
     public function test_auto_match_can_be_disabled(): void
     {
-        $path = $this->tempCsv("Campaign,Campaign ID,Day,Cost\nNIIMBOT Search,900020,2026-11-02,9\n");
+        $path = $this->tempCsv("Campaign,Campaign ID,Day,Cost\nProject Demo Search,900020,2026-11-02,9\n");
 
         $stats = app(GoogleAdsCsvService::class)->importFromPath($path, autoMatchStore: false);
 
@@ -98,7 +98,7 @@ CSV);
     {
         $path = $this->tempCsv(<<<'CSV'
 Campaign,Campaign ID,Day,Cost,Budget,Currency code,Customer ID
-NIIMBOT Search,900040,2026-11-01,10,75.5,USD,123-456-7890
+Project Demo Search,900040,2026-11-01,10,75.5,USD,123-456-7890
 CSV);
 
         app(GoogleAdsCsvService::class)->importFromPath($path);
