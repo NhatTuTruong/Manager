@@ -249,6 +249,7 @@ class StoreResource extends Resource
                 TextColumn::make('coupon_website')->label('Website coupon')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('registered_at')->label('Ngày đăng ký')->date('d/m/Y')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('ads_started_at')->label('Ngày chạy Ads')->date('d/m/Y')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('created_at')->label('Ngày tạo')->date('d/m/Y')->sortable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('registration_email')->label('Email đối tác')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([

@@ -37,7 +37,7 @@ class FinanceCsvImportTest extends TestCase
     {
         $path = $this->tempCsv(<<<'CSV'
 store,occurred_on,amount,currency,status,order_reference,notes
-Project Demo,2026-11-02,90.00,USD,approved,Project Demo-CSV-001,Imported
+Project Demo,2026-11-02,90.00,USD,approved,ProjectDemo-CSV-001,Imported
 Unknown Brand,2026-11-02,12.00,USD,pending,UNK-001,
 CSV);
 
@@ -46,7 +46,7 @@ CSV);
         $this->assertSame(1, $stats['imported']);
         $this->assertSame(1, $stats['skipped']);
 
-        $row = Commission::query()->whereOrderReference('Project Demo-CSV-001')->first();
+        $row = Commission::query()->whereOrderReference('ProjectDemo-CSV-001')->first();
         $this->assertNotNull($row);
         $this->assertSame('90.00', $row->amount);
         $this->assertSame(CommissionStatus::Approved, $row->status);
@@ -56,12 +56,12 @@ CSV);
     public function test_commission_csv_updates_existing_order_reference(): void
     {
         $csv = app(CommissionCsvService::class);
-        $csv->importFromPath($this->tempCsv("store,occurred_on,amount,status,order_reference\nProject Demo,2026-11-01,10,pending,Project Demo-CSV-002\n"));
-        $csv->importFromPath($this->tempCsv("store,occurred_on,amount,status,order_reference\nProject Demo,2026-11-03,25,approved,Project Demo-CSV-002\n"));
+        $csv->importFromPath($this->tempCsv("store,occurred_on,amount,status,order_reference\nProject Demo,2026-11-01,10,pending,ProjectDemo-CSV-002\n"));
+        $csv->importFromPath($this->tempCsv("store,occurred_on,amount,status,order_reference\nProject Demo,2026-11-03,25,approved,ProjectDemo-CSV-002\n"));
 
-        $updated = Commission::query()->whereOrderReference('Project Demo-CSV-002')->first();
+        $updated = Commission::query()->whereOrderReference('ProjectDemo-CSV-002')->first();
         $this->assertNotNull($updated);
-        $this->assertSame(1, Commission::query()->whereOrderReference('Project Demo-CSV-002')->count());
+        $this->assertSame(1, Commission::query()->whereOrderReference('ProjectDemo-CSV-002')->count());
         $this->assertSame('25.00', $updated->amount);
         $this->assertSame(CommissionStatus::Approved, $updated->status);
     }
@@ -99,11 +99,11 @@ CSV);
 
     public function test_commission_vietnamese_headers_are_accepted(): void
     {
-        $path = $this->tempCsv("Tên Store,Ngày phát sinh,Số tiền,Trạng thái,Mã đơn\nProject Demo,01/11/2026,15,đã duyệt,Project Demo-VN-001\n");
+        $path = $this->tempCsv("Tên Store,Ngày phát sinh,Số tiền,Trạng thái,Mã đơn\nProject Demo,01/11/2026,15,đã duyệt,ProjectDemo-VN-001\n");
 
         $stats = app(CommissionCsvService::class)->importFromPath($path);
 
-        $row = Commission::query()->whereOrderReference('Project Demo-VN-001')->first();
+        $row = Commission::query()->whereOrderReference('ProjectDemo-VN-001')->first();
         $this->assertSame(1, $stats['imported']);
         $this->assertNotNull($row);
         $this->assertSame('15.00', $row->amount);
@@ -272,22 +272,22 @@ CSV);
 
     public function test_commission_excel_and_semicolon_csv_import_day_month_year(): void
     {
-        $csvPath = $this->tempCsv("Store;Ngày phát sinh;Số tiền;Trạng thái;Mã đơn\nProject Demo;24/11/2026;90;Đã duyệt;Project Demo-SEMI-001\n");
+        $csvPath = $this->tempCsv("Store;Ngày phát sinh;Số tiền;Trạng thái;Mã đơn\nProject Demo;24/11/2026;90;Đã duyệt;ProjectDemo-SEMI-001\n");
         $csvStats = app(CommissionCsvService::class)->importFromPath($csvPath);
         $this->assertSame(1, $csvStats['imported']);
-        $this->assertSame('2026-11-24', optional(Commission::query()->whereOrderReference('Project Demo-SEMI-001')->first())->occurred_on?->toDateString());
+        $this->assertSame('2026-11-24', optional(Commission::query()->whereOrderReference('ProjectDemo-SEMI-001')->first())->occurred_on?->toDateString());
 
         $xlsxPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'fin-'.uniqid().'.xlsx';
         $spreadsheet = new Spreadsheet;
         $spreadsheet->getActiveSheet()->fromArray([
             ['Store', 'Ngày phát sinh', 'Số tiền', 'Trạng thái', 'Mã đơn'],
-            ['Project Demo', '25/11/2026', 120, 'Đã duyệt', 'Project Demo-XLSX-001'],
+            ['Project Demo', '25/11/2026', 120, 'Đã duyệt', 'ProjectDemo-XLSX-001'],
         ]);
         (new Xlsx($spreadsheet))->save($xlsxPath);
 
         $xlsxStats = app(CommissionCsvService::class)->importFromPath($xlsxPath);
         $this->assertSame(1, $xlsxStats['imported']);
-        $this->assertSame('2026-11-25', optional(Commission::query()->whereOrderReference('Project Demo-XLSX-001')->first())->occurred_on?->toDateString());
+        $this->assertSame('2026-11-25', optional(Commission::query()->whereOrderReference('ProjectDemo-XLSX-001')->first())->occurred_on?->toDateString());
         @unlink($xlsxPath);
     }
 

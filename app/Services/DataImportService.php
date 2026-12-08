@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
@@ -31,6 +32,56 @@ class DataImportService
         }
 
         return $file->getClientOriginalName();
+    }
+
+    public function fileSize(mixed $file): int
+    {
+        if (is_array($file)) {
+            $file = $file[0] ?? null;
+        }
+
+        if ($file instanceof TemporaryUploadedFile) {
+            return (int) $file->getSize();
+        }
+
+        if (is_string($file) && is_file($file)) {
+            return (int) filesize($file);
+        }
+
+        return 0;
+    }
+
+    public static function formatFileSize(int $bytes): string
+    {
+        if ($bytes < 1024) {
+            return $bytes.' B';
+        }
+
+        if ($bytes < 1_048_576) {
+            return ((int) round($bytes / 1024)).' KB';
+        }
+
+        return number_format($bytes / 1_048_576, 1).' MB';
+    }
+
+    /**
+     * @return array<string, int|string>
+     */
+    public static function summaryRows(string $filename, int $bytes, mixed $result): array
+    {
+        $rows = is_array($result) ? (int) ($result['rows'] ?? 0) : 0;
+        $duplicates = is_array($result) ? (int) ($result['duplicates'] ?? 0) : 0;
+        $invalid = is_array($result) ? (int) ($result['invalid'] ?? count(self::errorsFromResult($result))) : 0;
+        $valid = is_array($result) ? (int) ($result['valid'] ?? 0) : 0;
+
+        return [
+            'Tên file' => $filename,
+            'Dung lượng' => self::formatFileSize($bytes),
+            'Tổng số dòng' => $rows,
+            'Dữ liệu hợp lệ' => $valid,
+            'Dữ liệu lỗi' => $invalid,
+            'Dữ liệu trùng lặp' => $duplicates,
+        ];
     }
 
     /**
@@ -109,21 +160,28 @@ class DataImportService
         return $errors;
     }
 
-    public static function notifyResult(string $noun, mixed $result): void
+    public static function notifyResult(string $noun, mixed $result, ?string $filename = null, ?int $bytes = null, ?string $note = null): void
     {
-        $imported = is_int($result)
+        $saved = is_int($result)
             ? $result
-            : (int) ($result['imported'] ?? 0);
+            : (int) ($result['imported'] ?? ((int) ($result['valid'] ?? 0) + (int) ($result['duplicates'] ?? 0)));
         $errors = self::errorsFromResult($result);
         $errorCount = count($errors);
         $errorBody = $errorCount > 0
             ? "{$errorCount} dòng lỗi. Xem danh sách tại tab Nhập dữ liệu."
             : null;
+        $detail = collect([$note, $errorBody])->filter()->implode(' ');
+        $body = $filename === null
+            ? ($detail !== '' ? $detail : null)
+            : new HtmlString(view('filament.data-imports.summary', [
+                'rows' => self::summaryRows($filename, $bytes ?? 0, $result),
+                'note' => $detail !== '' ? $detail : null,
+            ])->render());
 
-        if ($imported === 0) {
+        if ($saved === 0) {
             Notification::make()
                 ->title("Không nhập được {$noun} nào")
-                ->body($errorBody ?? 'Kiểm tra định dạng cột trên file mẫu.')
+                ->body($body ?? 'Kiểm tra định dạng cột trên file mẫu.')
                 ->warning()
                 ->send();
 
@@ -131,8 +189,8 @@ class DataImportService
         }
 
         Notification::make()
-            ->title("Đã nhập {$imported} {$noun}")
-            ->body($errorBody)
+            ->title("Đã nhập {$saved} {$noun}")
+            ->body($body)
             ->success()
             ->send();
     }

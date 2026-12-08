@@ -13,6 +13,7 @@ use App\Models\EmailTemplate;
 use App\Models\GmailAccount;
 use App\Models\Store;
 use App\Models\User;
+use App\Support\Brand;
 use App\Support\Tenancy;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -68,7 +69,7 @@ class PaymentReminderService
         return [
             'to' => $to,
             'subject' => strtr($template?->subject ?? 'Payment reminder — {{store_name}}', $replacements),
-            'body' => strtr($template?->body ?? $this->fallbackBody(), $replacements),
+            'body' => strtr($this->applyAppName($template?->body ?? $this->fallbackBody()), $replacements),
             'template' => $template,
         ];
     }
@@ -363,7 +364,9 @@ class PaymentReminderService
 
     private function fallbackBody(): string
     {
-        return <<<'TXT'
+        $name = Brand::name();
+
+        return <<<TXT
 Hello,
 
 This is a friendly reminder regarding unpaid affiliate commissions for {{store_name}}.
@@ -376,7 +379,12 @@ Expected payment date: {{next_payment_date}} (Net {{payment_term_days}})
 Please let us know the payment status or the expected transfer date.
 
 Thank you,
-AFF Manager
+{$name}
 TXT;
+    }
+
+    private function applyAppName(string $text): string
+    {
+        return str_replace(['AFF Manager', 'Manager Store'], Brand::name(), $text);
     }
 }

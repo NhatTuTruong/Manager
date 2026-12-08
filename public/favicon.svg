@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="160 30 360 360">
+    <title>AFF Manager</title>
+    <rect x="160" y="30" width="360" height="360" rx="72" fill="#0B1F4B"/>
+    <rect x="228" y="240" width="56" height="80" rx="10" fill="#4F8BFF"/>
+    <rect x="312" y="190" width="56" height="130" rx="10" fill="#8FB4FF"/>
+    <rect x="396" y="130" width="56" height="190" rx="10" fill="#FFFFFF"/>
+    <polyline points="222,205 306,155 390,110 446,84" fill="none" stroke="#4F8BFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="462" cy="76" r="18" fill="#FFFFFF" stroke="#4F8BFF" stroke-width="8"/>
+    <rect x="228" y="338" width="224" height="8" rx="4" fill="#4F8BFF" opacity="0.5"/>
+</svg>

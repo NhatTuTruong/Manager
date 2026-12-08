@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\AdCostSource;
+use App\Models\AdCost;
 use App\Models\GoogleAdsAccount;
 use App\Models\GoogleAdsCampaign;
 use App\Models\Store;
@@ -57,6 +58,10 @@ class GoogleAdsCsvService
             'skipped_other_account' => 0,
             'missing_rate' => 0,
             'errors' => [],
+            'rows' => 0,
+            'valid' => 0,
+            'invalid' => 0,
+            'duplicates' => 0,
         ];
         $stores = $autoMatchStore
             ? Store::query()->orderByDesc('name')->get(['id', 'name'])
@@ -91,8 +96,11 @@ class GoogleAdsCsvService
                 continue;
             }
 
+            $stats['rows']++;
+
             if (blank($record['campaign']) || ($record['campaign'] ?? '') === '--') {
                 $stats['skipped_invalid']++;
+                $stats['invalid']++;
                 $stats['errors'][] = ['line' => $line, 'message' => 'Thiếu tên chiến dịch.'];
 
                 continue;
@@ -102,6 +110,7 @@ class GoogleAdsCsvService
 
             if (! $account) {
                 $stats['skipped_other_account']++;
+                $stats['invalid']++;
                 $stats['errors'][] = ['line' => $line, 'message' => 'Không khớp tài khoản Google Ads.'];
 
                 continue;
@@ -115,6 +124,7 @@ class GoogleAdsCsvService
 
             if (! $date) {
                 $stats['skipped_invalid']++;
+                $stats['invalid']++;
                 $stats['errors'][] = ['line' => $line, 'message' => 'Ngày báo cáo không hợp lệ.'];
 
                 continue;
@@ -128,12 +138,30 @@ class GoogleAdsCsvService
                 $accountErrors[$account->id] = "Chưa có tỷ giá {$currency}.";
             }
 
-            if ($this->upsertCost($campaign, $record, $date, $defaultCurrency) === 'saved') {
+            $existed = AdCost::withTrashed()
+                ->where('google_ads_campaign_id', $campaign->id)
+                ->whereDate('period_date', $date->toDateString())
+                ->exists();
+            $outcome = $this->upsertCost($campaign, $record, $date, $defaultCurrency);
+
+            if ($outcome === 'saved') {
                 $stats['costs']++;
+
+                if ($existed) {
+                    $stats['duplicates']++;
+                } else {
+                    $stats['valid']++;
+                }
 
                 if (! $campaign->store_id) {
                     $stats['skipped_unmapped']++;
                 }
+            } else {
+                $stats['invalid']++;
+                $stats['errors'][] = [
+                    'line' => $line,
+                    'message' => $outcome === 'closed' ? 'Tháng chi phí đã chốt.' : 'Bỏ qua chi phí bằng 0.',
+                ];
             }
         }
 

@@ -6,6 +6,7 @@ use App\Enums\NavGroup;
 use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Models\GmailAccount;
 use App\Services\PaymentReminderService;
+use App\Support\Brand;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Component;
@@ -116,7 +117,7 @@ class GmailConnection extends Page
             TextInput::make('name')
                 ->label('Tên hiển thị')
                 ->maxLength(255)
-                ->placeholder('AFF Manager'),
+                ->placeholder(Brand::name()),
             TextInput::make('app_password')
                 ->label('Mật khẩu ứng dụng')
                 ->password()

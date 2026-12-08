@@ -36,9 +36,10 @@ class AdminPanelProvider extends PanelProvider
             ->path('')
             ->login(Login::class)
             ->profile(EditProfile::class)
-            ->brandName('AFF Manager')
+            ->brandName(Brand::name())
             ->brandLogo(fn (): Htmlable => Brand::logo())
             ->brandLogoHeight('2.25rem')
+            ->favicon(asset('favicon.svg'))
             ->darkMode(false)
             ->defaultThemeMode(ThemeMode::Light)
             ->font('Be Vietnam Pro')
@@ -68,7 +69,7 @@ class AdminPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
-                fn (): View => view('filament.scripts.fonts'),
+                fn (): View => view('filament.scripts.robots'),
             )
             ->renderHook(
                 PanelsRenderHook::HEAD_END,

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\DataImportResource\Pages\ListDataImports;
 use App\Filament\Resources\StoreResource\Pages\CreateStore;
 use App\Models\Commission;
 use App\Models\DataImport;
@@ -35,11 +36,12 @@ class DataImportTest extends TestCase
         $batch = $this->importCommissions();
 
         $this->get('/data-imports')->assertOk()->assertSee('hoa-hong.csv');
-        $this->assertSame(2, $batch->affected_records);
+        $this->assertSame(3, $batch->affected_records);
         $this->assertSame('25.00', $existing->fresh()->amount);
         $this->assertTrue(Commission::query()->whereOrderReference('IMPORT-NEW')->exists());
 
-        app(DataImportService::class)->restore($batch);
+        Livewire::test(ListDataImports::class)
+            ->callTableAction('revertImport', $batch);
 
         $this->assertSame('10.00', $existing->fresh()->amount);
         $this->assertFalse(Commission::query()->whereOrderReference('IMPORT-NEW')->exists());
@@ -122,14 +124,18 @@ class DataImportTest extends TestCase
         unlink($path);
 
         $this->assertSame(1, $result['imported']);
-        $this->assertCount(3, $result['errors']);
+        $this->assertSame(1, $result['valid']);
+        $this->assertSame(1, $result['duplicates']);
+        $this->assertSame(2, $result['invalid']);
+        $this->assertSame(4, $result['rows']);
+        $this->assertCount(2, $result['errors']);
         $this->assertTrue(Store::query()->where('name', 'Store Hop Le')->exists());
         $this->assertFalse(Store::query()->where('name', 'Store Loi Url')->exists());
 
         $batch = DataImport::query()->sole();
         $this->assertSame(1, $batch->affected_records);
-        $this->assertCount(3, $batch->errors);
-        $this->get('/data-imports')->assertOk()->assertSee('stores-partial.csv')->assertSee('3');
+        $this->assertCount(2, $batch->errors);
+        $this->get('/data-imports')->assertOk()->assertSee('stores-partial.csv');
     }
 
     public function test_commission_import_records_unknown_store_errors_but_imports_valid_rows(): void
@@ -150,6 +156,32 @@ class DataImportTest extends TestCase
         $this->assertFalse(Commission::query()->whereOrderReference('IMPORT-BAD')->exists());
         $this->assertSame('Không tìm thấy Store "Unknown Brand".', $result['errors'][0]['message']);
         $this->assertCount(1, DataImport::query()->sole()->errors);
+    }
+
+    public function test_import_summary_counts_valid_rows_errors_and_duplicates(): void
+    {
+        $this->commission('IMPORT-EXISTING', 10);
+        $path = tempnam(sys_get_temp_dir(), 'import');
+        file_put_contents($path, "store,occurred_on,amount,status,order_reference\nProject Demo,2026-11-01,25,pending,IMPORT-EXISTING\nProject Demo,2026-11-02,12,pending,IMPORT-NEW\nUnknown Brand,2026-11-02,12,pending,IMPORT-BAD\n");
+
+        $result = app(CommissionCsvService::class)->importFromPath($path);
+        unlink($path);
+
+        $this->assertSame(3, $result['rows']);
+        $this->assertSame(1, $result['valid']);
+        $this->assertSame(1, $result['invalid']);
+        $this->assertSame(1, $result['duplicates']);
+
+        $summary = DataImportService::summaryRows('hoa-hong-thang-12.csv', 245 * 1024, $result);
+
+        $this->assertSame([
+            'Tên file' => 'hoa-hong-thang-12.csv',
+            'Dung lượng' => '245 KB',
+            'Tổng số dòng' => 3,
+            'Dữ liệu hợp lệ' => 1,
+            'Dữ liệu lỗi' => 1,
+            'Dữ liệu trùng lặp' => 1,
+        ], $summary);
     }
 
     private function commission(string $reference, int $amount, ?Store $store = null): Commission

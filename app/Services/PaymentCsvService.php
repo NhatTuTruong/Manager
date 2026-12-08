@@ -39,7 +39,7 @@ class PaymentCsvService
     }
 
     /**
-     * @return array{imported: int, skipped: int, errors: list<array{line: int, message: string}>}
+     * @return array{imported: int, skipped: int, errors: list<array{line: int, message: string}>, rows: int, valid: int, invalid: int, duplicates: int}
      */
     public function importUploaded(mixed $file): array
     {
@@ -47,7 +47,7 @@ class PaymentCsvService
     }
 
     /**
-     * @return array{imported: int, skipped: int, errors: list<array{line: int, message: string}>}
+     * @return array{imported: int, skipped: int, errors: list<array{line: int, message: string}>, rows: int, valid: int, invalid: int, duplicates: int}
      */
     public function importFromPath(string $path): array
     {
@@ -61,6 +61,8 @@ class PaymentCsvService
 
         $imported = 0;
         $skipped = 0;
+        $duplicates = 0;
+        $rowCount = 0;
         $errors = [];
 
         foreach ($rows as $index => $row) {
@@ -69,6 +71,8 @@ class PaymentCsvService
             if ($this->rowIsEmpty($row)) {
                 continue;
             }
+
+            $rowCount++;
 
             $storeName = $this->cell($row, $map, 'store');
             $amount = $this->parseNumber($this->cell($row, $map, 'amount'));
@@ -113,6 +117,14 @@ class PaymentCsvService
                 'method' => $this->parseMethod($this->cell($row, $map, 'method')),
                 'notes' => $this->nullable($this->cell($row, $map, 'notes')),
             ];
+            $duplicate = $reference !== '' && Payment::query()
+                ->where('store_id', $store->id)
+                ->where('reference', $reference)
+                ->exists();
+
+            if ($duplicate) {
+                $duplicates++;
+            }
 
             if ($reference !== '') {
                 Payment::query()->updateOrCreate(
@@ -130,7 +142,15 @@ class PaymentCsvService
             $imported++;
         }
 
-        return ['imported' => $imported, 'skipped' => $skipped, 'errors' => $errors];
+        return [
+            'imported' => $imported,
+            'skipped' => $skipped,
+            'errors' => $errors,
+            'rows' => $rowCount,
+            'valid' => $imported - $duplicates,
+            'invalid' => count($errors),
+            'duplicates' => $duplicates,
+        ];
     }
 
     /**

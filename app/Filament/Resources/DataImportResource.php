@@ -77,7 +77,7 @@ class DataImportResource extends Resource
 
                         return view('filament.data-imports.errors', ['errors' => $lines]);
                     }),
-                Action::make('restore')
+                Action::make('revertImport')
                     ->label('Khôi phục')
                     ->icon(Heroicon::OutlinedArrowUturnLeft)
                     ->color('warning')

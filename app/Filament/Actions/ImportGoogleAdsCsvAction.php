@@ -10,7 +10,6 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
-use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 
 class ImportGoogleAdsCsvAction
@@ -51,27 +50,23 @@ class ImportGoogleAdsCsvAction
                     (bool) ($data['auto_match_store'] ?? true),
                 ));
 
-                $body = "Campaign mới: {$stats['campaigns']} · Chi phí: {$stats['costs']}";
+                $note = "Campaign mới: {$stats['campaigns']} · Chi phí: {$stats['costs']}";
 
                 if ($stats['skipped_unmapped'] > 0) {
-                    $body .= " · Chưa gắn Store: {$stats['skipped_unmapped']} (đã lưu, gắn Store để đưa vào báo cáo)";
+                    $note .= " · Chưa gắn Store: {$stats['skipped_unmapped']} (đã lưu, gắn Store để đưa vào báo cáo)";
                 }
 
                 if (($stats['missing_rate'] ?? 0) > 0) {
-                    $body .= " · Thiếu tỷ giá: {$stats['missing_rate']} (chi phí đã lưu, chưa quy USD)";
+                    $note .= " · Thiếu tỷ giá: {$stats['missing_rate']} (chi phí đã lưu, chưa quy USD)";
                 }
 
-                $errorCount = count($stats['errors'] ?? []);
-
-                if ($errorCount > 0) {
-                    $body .= " · {$errorCount} dòng lỗi. Xem danh sách tại tab Nhập dữ liệu.";
-                }
-
-                Notification::make()
-                    ->title('Đã nhập Excel Google Ads')
-                    ->body($body)
-                    ->success()
-                    ->send();
+                DataImportService::notifyResult(
+                    'dòng Google Ads',
+                    $stats,
+                    $history->filename($file),
+                    $history->fileSize($file),
+                    $note,
+                );
             });
     }
 }

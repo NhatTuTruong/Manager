@@ -78,7 +78,7 @@ class StoreCsvService
     }
 
     /**
-     * @return array{imported: int, errors: list<array{line: int, message: string}>}
+     * @return array{imported: int, errors: list<array{line: int, message: string}>, rows: int, valid: int, invalid: int, duplicates: int}
      */
     public function importFromPath(string $absolutePath): array
     {
@@ -91,6 +91,8 @@ class StoreCsvService
         }
 
         $imported = 0;
+        $duplicates = 0;
+        $rowCount = 0;
         $errors = [];
         $seenNames = [];
 
@@ -100,6 +102,8 @@ class StoreCsvService
             if ($this->rowIsEmpty($row)) {
                 continue;
             }
+
+            $rowCount++;
 
             $name = $this->cell($row, $map, 'name');
 
@@ -112,7 +116,7 @@ class StoreCsvService
             $folded = mb_strtolower($name);
 
             if (isset($seenNames[$folded]) || Store::nameIsTaken($name)) {
-                $errors[] = ['line' => $line, 'message' => "Tên Store \"{$name}\" đã tồn tại."];
+                $duplicates++;
 
                 continue;
             }
@@ -234,11 +238,18 @@ class StoreCsvService
             $imported++;
         }
 
-        return ['imported' => $imported, 'errors' => $errors];
+        return [
+            'imported' => $imported,
+            'errors' => $errors,
+            'rows' => $rowCount,
+            'valid' => $imported,
+            'invalid' => count($errors),
+            'duplicates' => $duplicates,
+        ];
     }
 
     /**
-     * @return array{imported: int, errors: list<array{line: int, message: string}>}
+     * @return array{imported: int, errors: list<array{line: int, message: string}>, rows: int, valid: int, invalid: int, duplicates: int}
      */
     public function importUploaded(mixed $file): array
     {

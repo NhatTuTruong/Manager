@@ -19,6 +19,7 @@ use App\Models\Payment;
 use App\Models\Store;
 use App\Models\StoreContact;
 use App\Services\StoreEvaluator;
+use App\Support\Brand;
 use Illuminate\Database\Seeder;
 
 class AffManagerSeeder extends Seeder
@@ -59,13 +60,15 @@ class AffManagerSeeder extends Seeder
                 ),
             ]);
 
+        $appName = Brand::name();
+
         EmailTemplate::query()->updateOrCreate(
             ['name' => 'Nhắc thanh toán hoa hồng'],
             [
                 'type' => 'payment_reminder',
                 'is_default' => true,
                 'subject' => 'Payment reminder — {{store_name}} unpaid commissions {{unpaid_amount}}',
-                'body' => <<<'TXT'
+                'body' => <<<TXT
 Hello,
 
 This is a friendly reminder regarding unpaid affiliate commissions for {{store_name}}.
@@ -78,7 +81,7 @@ Expected payment date: {{next_payment_date}} (Net {{payment_term_days}})
 Please confirm the payment status or the expected transfer date.
 
 Thank you,
-AFF Manager
+{$appName}
 TXT,
             ],
         );

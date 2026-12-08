@@ -97,7 +97,7 @@ class ListStores extends ListRecords
 
                 $file = $data['file'];
                 $result = $history->run('stores', $history->filename($file), fn (): array => $csv->importUploaded($file));
-                DataImportService::notifyResult('Store', $result);
+                DataImportService::notifyResult('Store', $result, $history->filename($file), $history->fileSize($file));
             });
     }
 }

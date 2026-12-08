@@ -83,7 +83,7 @@ class ImportFinanceCsvAction
                 $file = $data['file'];
                 $type = $name === 'importCommissionsCsv' ? 'commissions' : 'payments';
                 $stats = $history->run($type, $history->filename($file), fn (): array => $importer($file));
-                DataImportService::notifyResult($noun, $stats);
+                DataImportService::notifyResult($noun, $stats, $history->filename($file), $history->fileSize($file));
             });
     }
 }

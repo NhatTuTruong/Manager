@@ -40,7 +40,7 @@ class CommissionCsvService
     }
 
     /**
-     * @return array{imported: int, skipped: int, errors: list<array{line: int, message: string}>}
+     * @return array{imported: int, skipped: int, errors: list<array{line: int, message: string}>, rows: int, valid: int, invalid: int, duplicates: int}
      */
     public function importUploaded(mixed $file): array
     {
@@ -48,7 +48,7 @@ class CommissionCsvService
     }
 
     /**
-     * @return array{imported: int, skipped: int, errors: list<array{line: int, message: string}>}
+     * @return array{imported: int, skipped: int, errors: list<array{line: int, message: string}>, rows: int, valid: int, invalid: int, duplicates: int}
      */
     public function importFromPath(string $path): array
     {
@@ -62,6 +62,8 @@ class CommissionCsvService
 
         $imported = 0;
         $skipped = 0;
+        $duplicates = 0;
+        $rowCount = 0;
         $errors = [];
 
         foreach ($rows as $index => $row) {
@@ -70,6 +72,8 @@ class CommissionCsvService
             if ($this->rowIsEmpty($row)) {
                 continue;
             }
+
+            $rowCount++;
 
             $storeName = $this->cell($row, $map, 'store');
             $amount = $this->parseNumber($this->cell($row, $map, 'amount'));
@@ -129,6 +133,7 @@ class CommissionCsvService
             $existing = $this->findExisting($store->id, $codes);
 
             if ($existing) {
+                $duplicates++;
                 $existing->fill($attributes)->save();
             } else {
                 Commission::query()->create([
@@ -141,7 +146,15 @@ class CommissionCsvService
             $imported++;
         }
 
-        return ['imported' => $imported, 'skipped' => $skipped, 'errors' => $errors];
+        return [
+            'imported' => $imported,
+            'skipped' => $skipped,
+            'errors' => $errors,
+            'rows' => $rowCount,
+            'valid' => $imported - $duplicates,
+            'invalid' => count($errors),
+            'duplicates' => $duplicates,
+        ];
     }
 
     /**

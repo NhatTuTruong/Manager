@@ -16,8 +16,8 @@ Có ba vai trò:
 
 | Vai trò | Làm được gì |
 |---|---|
-| **Quản trị viên** | Toàn bộ dữ liệu, tạo người dùng, phân quyền, cài đặt hệ thống |
-| **Quản lý** | Xem và sửa dữ liệu được giao. Chỉ thấy Store được phân công nếu không phải quản trị viên |
+| **Quản trị viên** | Toàn bộ dữ liệu, tạo người dùng, phân quyền, cài đặt hệ thống, xóa cứng |
+| **Quản lý** | Xem và sửa dữ liệu được giao. Chỉ thấy Store được phân công. Tạo mới và nhập file có thể bị tắt từng loại ở Cài đặt |
 | **Chỉ xem** | Xem danh sách và báo cáo, không thêm, sửa, xóa |
 
 Menu có thể ngắn hơn nếu tài khoản không được cấp quyền mục đó. Nhờ quản trị viên bật thêm trong **Hệ thống → Người dùng & Phân quyền**.
@@ -97,7 +97,9 @@ Ví dụ trong tháng 12: hoa hồng $100, Ads $40, brand đã trả $30.
 - Lợi nhuận thực tế = 30 − 40 = **−$10** (đã chạy Ads nhưng tiền chưa về đủ)
 - Chưa thanh toán = 100 − 30 = **$70**
 
-Biểu đồ tháng dùng cùng kiểu: hoa hồng tháng đó trừ Ads tháng đó. Biểu đồ không trừ tiền đã nhận.
+Biểu đồ tháng dùng cùng kiểu: hoa hồng không bị từ chối của tháng đó trừ Ads tháng đó. Biểu đồ không trừ tiền đã nhận.
+
+Số **Lợi nhuận tạm tính** trên Tổng quan khác với **LN tạm tính** ở Doanh thu, Báo cáo và đầu trang sửa Store. Tổng quan lấy mọi hoa hồng không bị từ chối. Ba chỗ kia chỉ lấy hoa hồng **Đã duyệt** cộng **Đã thanh toán**, rồi trừ chi phí Ads. Cùng một Store, cùng một kỳ, hai nhóm số có thể khác nhau.
 
 ### 3.2. Khối “Cần xử lý ngay” trên Tổng quan
 
@@ -221,7 +223,7 @@ Trên danh sách Store, bấm **Nhắc thanh toán**. Hệ thống điền sẵn
 3. Cột **Email đối tác** có thể ghi nhiều email, cách nhau bởi dấu phẩy. Mỗi email thành một dòng Gmail đối tác.
 4. Tải file lên. Store trùng tên được cập nhật, không tạo bản sao.
 
-Quản trị viên có thể tắt quyền tạo Store của nhân viên trong **Cài đặt → Nhân viên**.
+Quản trị viên có thể tắt quyền tạo Store của tài khoản Quản lý trong **Cài đặt → Nhân viên**. Tắt thì mất nút **Tạo** và mất chỗ nhập file Store. Store vừa tạo chỉ hiện với người tạo cho đến khi được phân công thêm. Tài khoản Chỉ xem không tạo Store dù công tắc đang bật.
 
 ### 4.2. Mạng lưới Affiliate
 
@@ -251,6 +253,8 @@ Quản trị viên có thể tắt quyền tạo Store của nhân viên trong *
 Cột USD (hoặc VNĐ nếu bạn đang xem bằng VNĐ) là số đã quy đổi **đúng tỷ giá tại lúc lưu**. Sau này đổi tỷ giá trong Cài đặt, dòng cũ giữ nguyên số đã lưu.
 
 Nhập CSV: tải file mẫu, cột tiếng Việt, khớp Store theo đúng tên đã có. Trùng mã đơn thì cập nhật dòng cũ.
+
+Tài khoản Quản lý chỉ tạo và nhập hoa hồng khi **Cài đặt → Nhân viên → Cho phép nhân viên tạo Hoa hồng** đang bật. Tắt thì nút **Tạo** và nhập CSV biến mất, kể cả trong tab hoa hồng của một Store. Sửa và xóa mềm dòng đã có vẫn làm được. Quản trị viên luôn tạo được.
 
 Lọc ngày nằm cạnh ô tìm kiếm. Mặc định là tháng hiện tại.
 
@@ -284,6 +288,8 @@ Nếu bạn gõ số tiền tay và không chọn hoa hồng, hệ thống mới
 Nếu số tiền lớn hơn hoa hồng còn lại, hệ thống cảnh báo nhưng vẫn cho lưu.
 
 Nhập CSV thanh toán giống hoa hồng: khớp tên Store, trùng mã giao dịch thì cập nhật.
+
+Tài khoản Quản lý chỉ lập và nhập thanh toán khi **Cho phép nhân viên tạo Thanh toán** đang bật. Tắt thì chỉ Quản trị viên tạo và nhập được.
 
 ### 5.3. Lịch thanh toán
 
@@ -343,13 +349,13 @@ Mỗi dòng là chi phí một chiến dịch trong một ngày: chi phí, lư�
 
 Ba cách có số liệu:
 
-- Script ở mục 6.1 (khuyên dùng).
-- **Nhập Excel** báo cáo chiến dịch xuất từ Google Ads (file xlsx). Cột thường gặp: Chiến dịch, Chi phí, Số lượt hiển thị, Lượt nhấp, CPC, CTR, mã tiền tệ.
-- **Tạo** tay từng ngày khi cần sửa một khoản.
+- Script ở mục 6.1 (khuyên dùng). Script vẫn ghi chi phí khi công tắc tạo Chi phí Ads của nhân viên đang tắt.
+- **Nhập Excel** báo cáo chiến dịch xuất từ Google Ads (file xlsx). Cột thường gặp: Chiến dịch, Chi phí, Số lượt hiển thị, Lượt nhấp, CPC, CTR, mã tiền tệ. Tài khoản Quản lý chỉ thấy chỗ nhập này khi **Cho phép nhân viên tạo Chi phí Ads** đang bật.
+- **Tạo** tay từng ngày khi cần sửa một khoản. Cùng công tắc đó: tắt thì Quản lý không tạo tay được.
 
 Nhập lại cùng chiến dịch cùng ngày thì cập nhật dòng cũ, không nhân đôi.
 
-Tháng đã chốt không cho sửa hoặc xóa mềm chi phí. Muốn bỏ hẳn một dòng đã xóa mềm thì dùng **Xóa cứng** như mục 2.
+Tháng đã chốt không cho sửa hoặc xóa mềm chi phí. Dòng đã xóa mềm chỉ Quản trị viên bỏ hẳn bằng **Xóa cứng**, như mục 2.
 
 ---
 
@@ -405,7 +411,7 @@ Cần đủ bốn việc:
 
 Các trang này không phải chỗ nhập số mới. Hoa hồng bị từ chối không vào bất kỳ cột hoa hồng nào. Chi phí Ads bỏ dòng trùng cùng chiến dịch cùng ngày, và bỏ chiến dịch chưa gắn Store.
 
-Trang **Doanh thu** có bộ lọc tháng (mặc định tháng này). Trang **Báo cáo** nhìn số đã tích lũy, rồi có thêm bảng 8 tháng gần nhất. Đừng so một ô trên Doanh thu với một ô trên Báo cáo nếu hai bên không cùng kỳ.
+Trang **Doanh thu** có bộ lọc tháng (mặc định tháng này). Trang **Báo cáo** nhìn số đã tích lũy, rồi có thêm bảng 8 tháng gần nhất. Đừng so một ô trên Doanh thu với một ô trên Báo cáo nếu hai bên không cùng kỳ. Khi cùng kỳ, **LN tạm tính** và **ROI** của hai trang dùng một công thức: hoa hồng đã duyệt + hoa hồng đã thanh toán − chi phí Ads.
 
 ### 8.1. Doanh thu
 
@@ -602,7 +608,16 @@ Chuông “Ads vượt 250.000đ/Store/ngày” **không** đọc hai ô chi ph�
 
 **Tab Nhân viên** (chỉ quản trị viên)
 
-- **Cho phép nhân viên tạo Store**: tắt thì tài khoản Quản lý không thấy nút tạo Store. Sửa Store đã được giao vẫn theo quyền riêng của tài khoản đó.
+Bốn công tắc mặc định đều bật, nên Quản lý vẫn tạo được như trước cho đến khi bạn tắt. Tắt một công tắc chỉ chặn **tạo mới** và **nhập file** của loại đó. Sửa, xóa mềm và khôi phục dòng đã có không đổi. Tài khoản Chỉ xem không tạo được dù công tắc bật. Quản trị viên không bị các công tắc này chặn.
+
+| Công tắc | Khi tắt, Quản lý mất |
+|---|---|
+| Cho phép nhân viên tạo Store | Nút tạo Store và nhập file Store. Store mới, khi công tắc đang bật, chỉ hiện với người tạo cho đến khi được phân công thêm |
+| Cho phép nhân viên tạo Hoa hồng | Nút tạo hoa hồng và nhập CSV, kể cả trong trang Store |
+| Cho phép nhân viên tạo Thanh toán | Nút tạo thanh toán và nhập CSV, kể cả trong trang Store |
+| Cho phép nhân viên tạo Chi phí Ads | Nút tạo chi phí Ads và nhập Excel Google Ads. Script Google Ads vẫn ghi chi phí |
+
+Phần **Xóa dữ liệu** trên tab này không có công tắc. Xóa mềm và khôi phục vẫn để Quản lý tự xử lý dòng mình nhập nhầm. **Xóa cứng** chỉ Quản trị viên.
 
 ### 10.3. Nhập dữ liệu
 
@@ -643,4 +658,10 @@ Kiểm tra mật khẩu ứng dụng Gmail, email đối tác của Store, và c
 Chưa phân công Store cho người đó, hoặc dòng phân công đã chuyển sang bàn giao.
 
 **Không xóa được chi phí hoặc Store**  
-Tháng chi phí đó đã chốt. Dòng chưa chốt thì xóa mềm được; dòng đã ở thùng rác thì dùng **Xóa cứng**.
+Tháng chi phí đó đã chốt thì không xóa mềm được. Dòng chưa chốt thì xóa mềm được. Dòng đã nằm trong thùng rác chỉ Quản trị viên bỏ hẳn bằng **Xóa cứng**.
+
+**Quản lý không thấy nút Tạo hoặc chỗ nhập file**  
+Vào **Cài đặt → Nhân viên** và bật đúng công tắc: Store, Hoa hồng, Thanh toán hoặc Chi phí Ads. Tài khoản Chỉ xem không có các nút này.
+
+**Trang báo lỗi thay vì màn hình làm việc**  
+Đường dẫn sai thì hiện **404 — Không tìm thấy trang**. Trang hết hạn (thường sau khi để lâu) hiện **419**. Hệ thống gặp sự cố hiện **500**, đang bảo trì hiện **503**. Bấm **Về trang chủ**. Nếu chưa đăng nhập, nút đó đưa về màn hình đăng nhập.

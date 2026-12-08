@@ -41,11 +41,11 @@ CSV);
         $this->assertSame(3, $stats['costs']);
         $this->assertSame(1, $stats['skipped_unmapped']);
 
-        $Project Demo = GoogleAdsCampaign::query()->where('external_campaign_id', '900001')->first();
-        $this->assertNotNull($Project Demo);
-        $this->assertSame('Project Demo', $Project Demo->store?->name);
+        $projectDemo = GoogleAdsCampaign::query()->where('external_campaign_id', '900001')->first();
+        $this->assertNotNull($projectDemo);
+        $this->assertSame('Project Demo', $projectDemo->store?->name);
 
-        $cost = AdCost::query()->where('google_ads_campaign_id', $Project Demo->id)->first();
+        $cost = AdCost::query()->where('google_ads_campaign_id', $projectDemo->id)->first();
         $this->assertNotNull($cost);
         $this->assertSame(AdCostSource::GoogleAds, $cost->source);
         $this->assertSame('40.50', $cost->cost);

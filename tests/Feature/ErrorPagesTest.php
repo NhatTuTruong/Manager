@@ -13,8 +13,9 @@ class ErrorPagesTest extends TestCase
             ->assertNotFound()
             ->assertSee('Không tìm thấy trang')
             ->assertSee('Đường dẫn không tồn tại hoặc đã được đổi.')
-            ->assertSee('AFF Manager')
+            ->assertSee(config('app.name'))
             ->assertSee('logo/logo.svg', false)
+            ->assertSee('favicon.svg', false)
             ->assertSee('Về trang chủ');
     }
 

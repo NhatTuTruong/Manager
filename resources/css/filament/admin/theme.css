@@ -291,6 +291,14 @@ body > .fi-dropdown-panel {
     background: var(--aff-bg) !important;
     max-width: none !important;
     width: 100% !important;
+    box-sizing: border-box;
+    padding: 1.75rem 1.75rem 2.25rem !important;
+}
+
+@media (min-width: 64rem) {
+    .fi-main {
+        padding: 2.25rem 3rem 2.75rem !important;
+    }
 }
 
 .fi-page,

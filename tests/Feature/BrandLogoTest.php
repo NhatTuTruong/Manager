@@ -17,8 +17,18 @@ class BrandLogoTest extends TestCase
             'role' => UserRole::Admin,
         ]));
 
+        $name = config('app.name');
+
         $this->get('/')
             ->assertOk()
-            ->assertSee('logo/logo.svg', false);
+            ->assertSee('logo/logo.svg', false)
+            ->assertSee('favicon.svg', false)
+            ->assertSee($name, false);
+
+        auth()->logout();
+
+        $this->get('/login')
+            ->assertOk()
+            ->assertSee($name, false);
     }
 }
