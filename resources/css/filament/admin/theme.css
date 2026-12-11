@@ -78,6 +78,14 @@ body,
     height: auto !important;
     overflow: visible !important;
 }
+.fi-avatar {
+    border: 1px solid #838181;
+}
+
+.fi-logo span {
+    border: 1px solid #747474;
+    border-radius: 5px;
+}
 
 .aff-brand-name {
     color: #0f172a;
@@ -205,7 +213,7 @@ body,
 }
 
 .fi-topbar {
-    background: rgba(255, 255, 255, 0.86) !important;
+    background: #0c2340 !important;
     backdrop-filter: blur(16px);
     border-bottom: 1px solid var(--aff-line) !important;
     box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
