@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Filament\Resources\DataImportResource;
 use App\Models\DataImport;
 use App\Support\Tenancy;
 use Closure;
 use DomainException;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -17,7 +19,7 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class DataImportService
 {
-    public const TABLES = ['stores', 'affiliate_networks', 'commissions', 'payments', 'google_ads_accounts', 'google_ads_campaigns', 'ad_costs'];
+    public const TABLES = ['stores', 'affiliate_networks', 'commissions', 'payments', 'google_ads_accounts', 'google_ads_campaigns', 'ad_costs', 'work_schedules'];
 
     /** @var list<array{table: string, id: int, before: array<string, mixed>|null, after: array<string, mixed>}>|null */
     private ?array $changes = null;
@@ -183,6 +185,12 @@ class DataImportService
                 ->title("Không nhập được {$noun} nào")
                 ->body($body ?? 'Kiểm tra định dạng cột trên file mẫu.')
                 ->warning()
+                ->actions([
+                    Action::make('viewDetails')
+                        ->label('Xem chi tiết')
+                        ->button()
+                        ->url(DataImportResource::getUrl('index')),
+                ])
                 ->send();
 
             return;
@@ -192,6 +200,12 @@ class DataImportService
             ->title("Đã nhập {$saved} {$noun}")
             ->body($body)
             ->success()
+            ->actions([
+                Action::make('viewDetails')
+                    ->label('Xem chi tiết')
+                    ->button()
+                    ->url(DataImportResource::getUrl('index')),
+            ])
             ->send();
     }
 

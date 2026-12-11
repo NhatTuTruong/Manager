@@ -9,6 +9,7 @@ use App\Enums\EmailTrigger;
 use App\Enums\EmploymentStatus;
 use App\Enums\UserPermission;
 use App\Enums\UserRole;
+use App\Filament\Resources\EmailTemplateResource;
 use App\Filament\Resources\StoreResource\Pages\ListStores;
 use App\Models\EmailLog;
 use App\Models\EmailTemplate;
@@ -355,6 +356,31 @@ class GmailPhaseTwoTest extends TestCase
         });
 
         return [$admin, $manager, $store->fresh()];
+    }
+
+    public function test_email_template_form_explains_variables_in_vietnamese(): void
+    {
+        $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());
+
+        $this->get(EmailTemplateResource::getUrl('create'))
+            ->assertOk()
+            ->assertSee('Ý nghĩa các biến')
+            ->assertSee('{{store_name}}', false)
+            ->assertSee('Tên Store.')
+            ->assertSee('{{unpaid_amount}}', false)
+            ->assertSee('Số tiền còn chưa nhận')
+            ->assertSee('{{total_commission}}', false)
+            ->assertSee('Tổng hoa hồng của Store')
+            ->assertSee('{{paid_amount}}', false)
+            ->assertSee('Tổng số tiền đã nhận')
+            ->assertSee('{{next_payment_date}}', false)
+            ->assertSee('Ngày thanh toán dự kiến')
+            ->assertSee('{{payment_term_days}}', false)
+            ->assertSee('Số ngày Net')
+            ->assertSee('{{email_account}}', false)
+            ->assertSee('Email đăng nhập của Store')
+            ->assertSee('{{name_account}}', false)
+            ->assertSee('Tài khoản đăng nhập của Store');
     }
 
     private function connectGmail(Store $store): GmailAccount

@@ -248,7 +248,7 @@ class PanelSmokeTest extends TestCase
 
         $this->actingAs($user);
 
-        foreach (['/commissions', '/payments', '/profit-loss', '/store-evaluation', '/ad-costs'] as $uri) {
+        foreach (['/commissions', '/payments', '/profit-loss', '/store-evaluation', '/ad-costs', '/work-schedules'] as $uri) {
             $this->get($uri)
                 ->assertOk()
                 ->assertSee('wire:model.live="selectedPeriod"', false)

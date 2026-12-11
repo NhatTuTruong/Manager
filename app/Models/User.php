@@ -18,7 +18,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
 
-#[Fillable(['name', 'email', 'phone', 'password', 'role', 'permissions', 'started_at', 'employment_status', 'avatar_path'])]
+#[Fillable(['name', 'email', 'phone', 'password', 'role', 'permissions', 'started_at', 'employment_status', 'avatar_path', 'test_account'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements FilamentUser, HasAvatar
 {
@@ -34,6 +34,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
             'permissions' => 'array',
             'started_at' => 'date',
             'employment_status' => EmploymentStatus::class,
+            'test_account' => 'boolean',
         ];
     }
 

@@ -52,10 +52,10 @@ class StoreCsvService
             fputcsv($out, $headers);
             fputcsv($out, [
                 'Project Demo',
-                'https://Project Demo.example',
-                'https://coupon.Project Demo.example',
-                'https://Project Demo.example/coupon/AFF',
-                'https://go.example/Project Demo',
+                'https://demo.example',
+                'https://coupon.example',
+                'https://demo.example/coupon/AFF',
+                'https://go.example',
                 'Amazon Associates',
                 'https://app.example/login',
                 'login@example.com',

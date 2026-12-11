@@ -28,6 +28,42 @@ class PaymentCommissionAllocationTest extends TestCase
         $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());
     }
 
+    public function test_checkbox_identity_tracks_individual_and_bulk_selection(): void
+    {
+        $store = Store::query()->create(['name' => 'Checkbox Sync Store']);
+        $month = now()->startOfMonth()->toDateString();
+        $first = $this->commission($store, $month, 9, 'SYNC-9');
+        $second = $this->commission($store, $month, 8, 'SYNC-8');
+
+        Livewire::test(CreatePayment::class)
+            ->fillForm([
+                'store_id' => $store->id,
+                'currency' => 'USD',
+                'periods' => [['period_month' => $month, 'amount' => null]],
+            ])
+            ->assertSee('payment-commission-checkbox-'.$first->id.'-unselected', false)
+            ->call('togglePaymentCommission', $second->id)
+            ->assertSet('selectedCommissionIds', [$second->id])
+            ->assertSee('payment-commission-checkbox-'.$second->id.'-selected', false)
+            ->call('selectAllPaymentCommissions')
+            ->assertSet('selectedCommissionIds', [$first->id, $second->id])
+            ->assertSee('Đã chọn 2/2')
+            ->assertSee('payment-commission-checkbox-'.$first->id.'-selected', false)
+            ->assertSee('payment-commission-checkbox-'.$second->id.'-selected', false)
+            ->call('togglePaymentCommission', $first->id)
+            ->assertSet('selectedCommissionIds', [$second->id])
+            ->assertSee('payment-commission-checkbox-'.$first->id.'-unselected', false)
+            ->call('clearPaymentCommissions')
+            ->assertSet('selectedCommissionIds', [])
+            ->assertSee('Đã chọn 0/2')
+            ->assertSee('payment-commission-checkbox-'.$first->id.'-unselected', false)
+            ->assertSee('payment-commission-checkbox-'.$second->id.'-unselected', false)
+            ->call('selectAllPaymentCommissions')
+            ->assertSet('selectedCommissionIds', [$first->id, $second->id])
+            ->assertSee('payment-commission-checkbox-'.$first->id.'-selected', false)
+            ->assertSee('payment-commission-checkbox-'.$second->id.'-selected', false);
+    }
+
     public function test_selecting_commissions_sets_month_amount_and_marks_them_paid(): void
     {
         $store = Store::query()->create(['name' => 'Chon HH Store']);

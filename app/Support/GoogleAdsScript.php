@@ -26,7 +26,7 @@ class GoogleAdsScript
 
     private const TEMPLATE = <<<'JS'
 /**
- * AffManager - đẩy chi phí Campaign Google Ads về web.
+ * AffManager - đẩy chi phí Campaign và từ khóa Google Ads về web.
  * Chạy được ở tài khoản thường và tài khoản MCC (tự duyệt các tài khoản con).
  */
 var ENDPOINT = __ENDPOINT__;
@@ -107,21 +107,134 @@ function pushCurrentAccount() {
     });
   }
 
+  var keywords = collectKeywords(from, to);
+
   Logger.log(
     account.getCustomerId() + ': ' + campaigns.length + ' chiến dịch, ' +
-    Object.keys(statCampaigns).length + ' chiến dịch có số liệu, ' + rows.length + ' dòng (' + from + ' → ' + to + ')'
+    Object.keys(statCampaigns).length + ' chiến dịch có số liệu, ' + rows.length + ' dòng, ' +
+    keywords.length + ' từ khóa (' + from + ' → ' + to + ')'
   );
 
   for (var i = 0; i < campaigns.length || i === 0; i += CAMPAIGN_CHUNK) {
-    send(account, campaigns.slice(i, i + CAMPAIGN_CHUNK), []);
+    send(account, campaigns.slice(i, i + CAMPAIGN_CHUNK), [], [], false, from, to);
   }
 
   for (var i = 0; i < rows.length || i === 0; i += CHUNK) {
-    send(account, [], rows.slice(i, i + CHUNK));
+    send(account, [], rows.slice(i, i + CHUNK), [], false, from, to);
+  }
+
+  if (keywords.length === 0) {
+    send(account, [], [], [], true, from, to);
+  } else {
+    for (var i = 0; i < keywords.length; i += CHUNK) {
+      send(account, [], [], keywords.slice(i, i + CHUNK), i === 0, from, to);
+    }
   }
 }
 
-function send(account, campaigns, rows) {
+function collectKeywords(from, to) {
+  var keywords = [];
+  var query =
+    'SELECT campaign.id, ad_group.name, ad_group_criterion.keyword.text, ' +
+    'ad_group_criterion.keyword.match_type, metrics.average_cpc, metrics.impressions, metrics.clicks ' +
+    'FROM keyword_view ' +
+    "WHERE segments.date BETWEEN '" + from + "' AND '" + to + "' " +
+    "AND ad_group_criterion.status != 'REMOVED' " +
+    'AND ad_group_criterion.negative = FALSE';
+
+  try {
+    var result = AdsApp.search(query);
+    while (result.hasNext()) {
+      var r = result.next();
+      var criterion = r.adGroupCriterion || {};
+      var kw = criterion.keyword || {};
+      if (!kw.text) {
+        continue;
+      }
+      var metrics = r.metrics || {};
+      var plainMetrics = {};
+      try {
+        plainMetrics = (JSON.parse(JSON.stringify(r)).metrics) || {};
+      } catch (ignore) {}
+      keywords.push({
+        campaignId: String(r.campaign.id),
+        adGroup: (r.adGroup && r.adGroup.name) || '',
+        text: kw.text,
+        matchType: kw.matchType || '',
+        averageCpcMicros: Number(metrics.averageCpc || plainMetrics.averageCpc || 0),
+        impressions: Number(metrics.impressions || plainMetrics.impressions || 0),
+        clicks: Number(metrics.clicks || plainMetrics.clicks || 0)
+      });
+    }
+  } catch (e) {
+    Logger.log('Không lấy được từ khóa: ' + e);
+  }
+
+  return fillImpressions(keywords, from, to);
+}
+
+function fillImpressions(keywords, from, to) {
+  var missing = false;
+  for (var i = 0; i < keywords.length; i++) {
+    if (keywords[i].clicks > 0 && !keywords[i].impressions) {
+      missing = true;
+      break;
+    }
+  }
+  if (!missing) {
+    return keywords;
+  }
+
+  var during = String(from).replace(/-/g, '') + ',' + String(to).replace(/-/g, '');
+  var query =
+    'SELECT CampaignId, AdGroupName, Criteria, KeywordMatchType, Impressions ' +
+    'FROM KEYWORDS_PERFORMANCE_REPORT ' +
+    'WHERE Status != REMOVED AND IsNegative = FALSE ' +
+    'DURING ' + during;
+
+  try {
+    var rows = AdsApp.report(query).rows();
+    var lookup = {};
+    while (rows.hasNext()) {
+      var row = rows.next();
+      lookup[impressionKey(row['CampaignId'], row['AdGroupName'], row['Criteria'], row['KeywordMatchType'])] =
+        parseReportNumber(row['Impressions']);
+    }
+    for (var i = 0; i < keywords.length; i++) {
+      var keyword = keywords[i];
+      var impressions = lookup[impressionKey(keyword.campaignId, keyword.adGroup, keyword.text, keyword.matchType)];
+      if (impressions) {
+        keyword.impressions = impressions;
+      }
+    }
+  } catch (e) {
+    Logger.log('Không lấy được lượt hiển thị: ' + e);
+  }
+
+  return keywords;
+}
+
+function impressionKey(campaignId, adGroup, text, matchType) {
+  return String(campaignId || '').replace(/\D/g, '') + '\n' +
+    String(adGroup || '').replace(/^\s+|\s+$/g, '') + '\n' +
+    String(text || '').replace(/^\s+|\s+$/g, '') + '\n' +
+    normalizeMatch(matchType);
+}
+
+function normalizeMatch(value) {
+  var text = String(value || '').toLowerCase();
+  if (text.indexOf('exact') !== -1) return 'EXACT';
+  if (text.indexOf('phrase') !== -1) return 'PHRASE';
+  if (text.indexOf('broad') !== -1) return 'BROAD';
+  return String(value || '').toUpperCase();
+}
+
+function parseReportNumber(value) {
+  var number = Number(String(value || '').replace(/[^0-9.-]/g, ''));
+  return isNaN(number) ? 0 : number;
+}
+
+function send(account, campaigns, rows, keywords, resetKeywords, from, to) {
   var response = UrlFetchApp.fetch(ENDPOINT, {
     method: 'post',
     contentType: 'application/json',
@@ -131,7 +244,11 @@ function send(account, campaigns, rows) {
       account_name: account.getName(),
       currency: account.getCurrencyCode(),
       campaigns: campaigns,
-      rows: rows
+      rows: rows,
+      keywords: keywords || [],
+      reset_keywords: resetKeywords === true,
+      period_from: from || null,
+      period_to: to || null
     }),
     muteHttpExceptions: true
   });

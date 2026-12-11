@@ -73,7 +73,7 @@ class CommissionResource extends Resource
                 TextInput::make('amount')->label('Số tiền')->numeric()->required()->prefix('$'),
                 Select::make('currency')->label('Tiền tệ')->options(Currency::STORE_OPTIONS)->default('USD'),
                 ...static::statusFormComponents(),
-                TextInput::make('order_count')->label('Số lượng đơn hàng')->numeric()->integer()->minValue(1)->helperText('Để trống sẽ lấy theo số mã đơn đã nhập.'),
+                TextInput::make('order_count')->label('Số lượng đơn hàng')->numeric()->integer()->minValue(1)->helperText('Để trống thì tính 1 đơn.'),
                 TagsInput::make('order_reference')
                     ->label('Mã đơn')
                     ->placeholder('Nhập mã rồi Enter')

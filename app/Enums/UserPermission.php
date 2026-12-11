@@ -34,7 +34,7 @@ enum UserPermission: string implements HasLabel
             self::GoogleAdsConnection => 'Kết nối Google Ads',
             self::Settings => 'Cài đặt',
             self::ProfitLoss => 'Doanh thu',
-            self::NoOrders => 'Chưa có đơn',
+            self::NoOrders => 'Theo dõi Store',
             self::Reports => 'Báo cáo',
             self::Stores => 'Store',
             self::AffiliateNetworks => 'Mạng lưới Affiliate',

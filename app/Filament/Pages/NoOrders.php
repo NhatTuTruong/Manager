@@ -6,7 +6,6 @@ use App\Enums\NavGroup;
 use App\Enums\StoreStatus;
 use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Filament\Resources\StoreResource;
-use App\Models\AppSetting;
 use App\Models\Store;
 use App\Support\Money;
 use App\Support\StoreNameDisplay;
@@ -34,9 +33,9 @@ class NoOrders extends Page implements HasTable
 
     protected static string|\UnitEnum|null $navigationGroup = NavGroup::Insights;
 
-    protected static ?string $navigationLabel = 'Chưa có đơn';
+    protected static ?string $navigationLabel = 'Theo dõi Store';
 
-    protected static ?string $title = 'Store chưa có đơn';
+    protected static ?string $title = 'Theo dõi Store';
 
     protected static ?int $navigationSort = 3;
 
@@ -49,35 +48,83 @@ class NoOrders extends Page implements HasTable
 
     public function table(Table $table): Table
     {
-        $days = (int) AppSetting::current()->no_order_warning_days;
-        $cutoff = now()->subDays($days)->toDateString();
-
         return $table
             ->query(
                 Store::query()
                     ->withSum(['adCosts as ads_usd' => fn ($query) => $query->withoutDuplicateConnections()], 'cost_usd')
                     ->withSum(['commissions as commissions_usd' => fn ($query) => $query->where('status', '!=', 'rejected')], 'amount_usd')
-                    ->where(function (Builder $query) use ($cutoff): void {
-                        $query->whereNull('last_order_at')
-                            ->orWhereDate('last_order_at', '<=', $cutoff)
-                            ->orWhere('account_locked', true)
-                            ->orWhere('affiliate_link_changed', true);
-                    })
+                    ->withSum(['commissions as orders_count' => fn ($query) => $query->where('status', '!=', 'rejected')], 'order_count')
             )
             ->columns([
-                StoreNameDisplay::column(TextColumn::make('name')->label('Store')->searchable()->url(fn (Store $record) => StoreResource::getUrl('edit', ['record' => $record]))),
+                StoreNameDisplay::column(
+                    TextColumn::make('name')
+                        ->label('Store')
+                        ->searchable()
+                        ->url(fn (Store $record) => StoreResource::getUrl('edit', ['record' => $record]))
+                        ->color(fn (Store $record): ?string => $record->does_not_pay ? 'danger' : null)
+                        ->weight(fn (Store $record): ?string => $record->does_not_pay ? 'bold' : null)
+                ),
                 TextColumn::make('status')->label('Trạng thái')->badge(),
-                TextColumn::make('last_order_at')->date('d/m/Y')->placeholder('Chưa có đơn'),
-                TextColumn::make('days_without')
-                    ->label('Số ngày')
-                    ->state(fn (Store $record): int => (int) ($record->daysWithoutOrder() ?? 0)),
+                TextColumn::make('last_order_at')->label('Đơn hàng gần nhất')->date('d/m/Y')->placeholder('Chưa có đơn'),
+                TextColumn::make('orders_count')
+                    ->label('Số đơn')
+                    ->state(fn (Store $record): int => (int) ($record->orders_count ?? 0))
+                    ->formatStateUsing(fn (int $state): string => $state > 0 ? (string) $state : '')
+                    ->icon(fn (int $state): ?Heroicon => $state > 0 ? null : Heroicon::XMark)
+                    ->iconColor('danger')
+                    ->alignCenter(),
                 TextColumn::make('ads_usd')->formatStateUsing(Money::formatter())->label('Đã chạy Ads'),
                 TextColumn::make('commissions_usd')->formatStateUsing(Money::formatter())->label('Hoa hồng'),
-                IconColumn::make('account_locked')->boolean()->label('Bị khóa'),
-                IconColumn::make('affiliate_link_changed')->boolean()->label('Đổi link'),
+                IconColumn::make('does_not_pay')
+                    ->label('Thanh toán')
+                    ->boolean()
+                    ->trueIcon(Heroicon::XMark)
+                    ->falseIcon(Heroicon::OutlinedMinus)
+                    ->trueColor('danger')
+                    ->falseColor('gray'),
             ])
             ->filters([
                 SelectFilter::make('status')->options(StoreStatus::class),
+                SelectFilter::make('has_order')
+                    ->label('Đơn hàng')
+                    ->options([
+                        'yes' => 'Có đơn',
+                        'no' => 'Không có đơn',
+                    ])
+                    ->placeholder('Tất cả')
+                    ->query(function (Builder $query, array $data): Builder {
+                        $value = $data['value'] ?? null;
+
+                        if ($value === 'yes') {
+                            return $query->whereNotNull('last_order_at');
+                        }
+
+                        if ($value === 'no') {
+                            return $query->whereNull('last_order_at');
+                        }
+
+                        return $query;
+                    }),
+                SelectFilter::make('does_not_pay')
+                    ->label('Thanh toán')
+                    ->options([
+                        'yes' => 'Có thanh toán',
+                        'no' => 'Không thanh toán',
+                    ])
+                    ->placeholder('Tất cả')
+                    ->query(function (Builder $query, array $data): Builder {
+                        $value = $data['value'] ?? null;
+
+                        if ($value === 'yes') {
+                            return $query->where('does_not_pay', false);
+                        }
+
+                        if ($value === 'no') {
+                            return $query->where('does_not_pay', true);
+                        }
+
+                        return $query;
+                    }),
                 SelectFilter::make('window')
                     ->label('Chưa có đơn sau')
                     ->options([

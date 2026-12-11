@@ -58,8 +58,8 @@ class Commission extends Model
             $codes = static::normalizeOrderReferences($commission->order_reference);
             $commission->order_reference = $codes === [] ? null : $codes;
 
-            if ($commission->order_count === null && $codes !== []) {
-                $commission->order_count = count($codes);
+            if ($commission->order_count === null || (int) $commission->order_count < 1) {
+                $commission->order_count = 1;
             }
         });
 

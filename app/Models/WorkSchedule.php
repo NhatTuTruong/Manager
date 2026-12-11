@@ -23,6 +23,7 @@ class WorkSchedule extends Model
         'shift',
         'start_time',
         'end_time',
+        'income_usd',
         'note',
     ];
 
@@ -33,6 +34,7 @@ class WorkSchedule extends Model
             'shift' => WorkShift::class,
             'start_time' => 'datetime:H:i',
             'end_time' => 'datetime:H:i',
+            'income_usd' => 'decimal:2',
         ];
     }
 
@@ -55,6 +57,10 @@ class WorkSchedule extends Model
                         'end_time' => 'Giờ kết thúc phải sau giờ bắt đầu.',
                     ]);
                 }
+            }
+
+            if (blank($schedule->income_usd)) {
+                $schedule->income_usd = null;
             }
 
             $schedule->ensureWorkDateIsUnique();

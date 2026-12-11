@@ -75,6 +75,11 @@ class GoogleAdsCampaign extends Model
         return $this->hasMany(AdCost::class);
     }
 
+    public function keywords(): HasMany
+    {
+        return $this->hasMany(GoogleAdsKeyword::class);
+    }
+
     public function storeCampaigns(): HasMany
     {
         return $this->hasMany(self::class, 'store_id', 'store_id');

@@ -168,6 +168,10 @@ class StoreResource extends Resource
                         ->required(fn (Get $get): bool => static::paymentMethodUsesEmail($get('payment_method'))),
                     DatePicker::make('next_payment_date')->label('Ngày thanh toán dự kiến'),
                     DatePicker::make('last_payment_date')->label('Ngày thanh toán gần nhất'),
+                    Toggle::make('does_not_pay')
+                        ->label('Không thanh toán')
+                        ->helperText('Bật nếu Store không thanh toán hoa hồng. Trang Theo dõi Store sẽ hiện dấu X đỏ.')
+                        ->columnSpanFull(),
                 ]),
             'orders' => Section::make('Đơn hàng')
                 ->columns(2)

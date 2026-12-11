@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AppSetting;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -71,6 +72,42 @@ SELECT
   metrics.conversions_value
 FROM campaign
 WHERE segments.date BETWEEN '{$fromDate}' AND '{$toDate}'
+GQL;
+
+        return $this->search($customerId, $query);
+    }
+
+    /**
+     * Keywords and average CPC for one campaign, aggregated over the date range.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function campaignKeywords(string $customerId, string $campaignId, string $fromDate, string $toDate): array
+    {
+        $campaignId = preg_replace('/\D+/', '', $campaignId) ?: '';
+        $fromDate = $this->reportDate($fromDate);
+        $toDate = $this->reportDate($toDate);
+
+        if ($campaignId === '') {
+            return [];
+        }
+
+        $query = <<<GQL
+SELECT
+  ad_group.name,
+  ad_group_criterion.keyword.text,
+  ad_group_criterion.keyword.match_type,
+  metrics.average_cpc,
+  metrics.impressions,
+  metrics.clicks,
+  customer.currency_code
+FROM keyword_view
+WHERE campaign.id = {$campaignId}
+  AND segments.date BETWEEN '{$fromDate}' AND '{$toDate}'
+  AND ad_group_criterion.status != 'REMOVED'
+  AND ad_group_criterion.negative = FALSE
+ORDER BY metrics.clicks DESC
+LIMIT 500
 GQL;
 
         return $this->search($customerId, $query);
@@ -175,5 +212,16 @@ GQL;
         }
 
         throw new RuntimeException('Google Ads API: '.(is_string($message) ? $message : 'lỗi không xác định').' (HTTP '.$response->status().')');
+    }
+
+    private function reportDate(string $date): string
+    {
+        $parsed = Carbon::createFromFormat('Y-m-d', $date);
+
+        if ($parsed === false || $parsed->format('Y-m-d') !== $date) {
+            throw new RuntimeException('Khoảng ngày lấy từ khóa không hợp lệ.');
+        }
+
+        return $date;
     }
 }

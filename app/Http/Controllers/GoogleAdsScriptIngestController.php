@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AppSetting;
 use App\Services\GoogleAdsScriptIngestService;
+use App\Support\Tenancy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -26,9 +27,14 @@ class GoogleAdsScriptIngestController extends Controller
             'campaigns.*' => ['array'],
             'rows' => ['present', 'array', 'max:50000'],
             'rows.*' => ['array'],
+            'keywords' => ['sometimes', 'array', 'max:50000'],
+            'keywords.*' => ['array'],
+            'reset_keywords' => ['sometimes', 'boolean'],
+            'period_from' => ['nullable', 'date_format:Y-m-d'],
+            'period_to' => ['nullable', 'date_format:Y-m-d'],
         ]);
 
-        $result = \App\Support\Tenancy::runAs($ownerId, fn (): array => $ingest->ingest($payload));
+        $result = Tenancy::runAs($ownerId, fn (): array => $ingest->ingest($payload));
 
         return response()->json(['ok' => true, ...$result]);
     }

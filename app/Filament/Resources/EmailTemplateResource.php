@@ -15,6 +15,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -45,21 +46,27 @@ class EmailTemplateResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->components([
-            Section::make('Mẫu email')
-                ->description('Biến: {{store_name}}, {{unpaid_amount}}, {{total_commission}}, {{paid_amount}}, {{next_payment_date}}, {{payment_term_days}}, {{email_account}}, {{name_account}}')
-                ->schema([
-                    TextInput::make('name')->label('Tên mẫu')->required(),
-                    Select::make('type')->label('Loại')->options([
-                        'payment_reminder' => 'Nhắc thanh toán',
-                        'follow_up' => 'Theo dõi',
-                        'other' => 'Khác',
-                    ])->default('payment_reminder')->required(),
-                    TextInput::make('subject')->label('Tiêu đề')->required(),
-                    Textarea::make('body')->label('Nội dung')->rows(14)->required(),
-                    Toggle::make('is_default')->label('Mẫu mặc định'),
-                ]),
-        ]);
+        return $schema
+            ->columns(['default' => 1, 'lg' => 2])
+            ->components([
+                Section::make('Mẫu email')
+                    ->description('Đặt biến trong tiêu đề hoặc nội dung. Khi gửi, hệ thống thay bằng số liệu của Store.')
+                    ->schema([
+                        TextInput::make('name')->label('Tên mẫu')->required(),
+                        Select::make('type')->label('Loại')->options([
+                            'payment_reminder' => 'Nhắc thanh toán',
+                            'follow_up' => 'Theo dõi',
+                            'other' => 'Khác',
+                        ])->default('payment_reminder')->required(),
+                        TextInput::make('subject')->label('Tiêu đề')->required(),
+                        Textarea::make('body')->label('Nội dung')->rows(14)->required(),
+                        Toggle::make('is_default')->label('Mẫu mặc định'),
+                    ]),
+                Section::make('Ý nghĩa các biến')
+                    ->schema([
+                        View::make('filament.forms.email-template-variables'),
+                    ]),
+            ]);
     }
 
     public static function table(Table $table): Table

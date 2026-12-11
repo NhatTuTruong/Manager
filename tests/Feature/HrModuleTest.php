@@ -9,6 +9,7 @@ use App\Enums\UserRole;
 use App\Enums\WorkShift;
 use App\Filament\Resources\WorkScheduleResource\Pages\CreateWorkSchedule;
 use App\Filament\Resources\WorkScheduleResource\Pages\EditWorkSchedule;
+use App\Filament\Resources\WorkScheduleResource\Pages\ListWorkSchedules;
 use App\Models\Commission;
 use App\Models\EmployeeReport;
 use App\Models\EmployeeTask;
@@ -211,6 +212,80 @@ class HrModuleTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertSame('Giữ nguyên ngày', $schedule->fresh()->note);
+    }
+
+    public function test_work_schedule_income_is_optional_and_stored_in_usd(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(CreateWorkSchedule::class)
+            ->fillForm([
+                'assignee_user_id' => $this->employee->id,
+                'work_date' => '2026-12-08',
+                'shift' => WorkShift::FullDay->value,
+                'income_usd' => 150,
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $schedule = WorkSchedule::query()
+            ->where('assignee_user_id', $this->employee->id)
+            ->whereDate('work_date', '2026-12-08')
+            ->firstOrFail();
+
+        $this->assertSame('150.00', $schedule->income_usd);
+
+        Livewire::test(CreateWorkSchedule::class)
+            ->fillForm([
+                'assignee_user_id' => $this->employee->id,
+                'work_date' => '2026-12-09',
+                'shift' => WorkShift::Morning->value,
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertNull(
+            WorkSchedule::query()->where('assignee_user_id', $this->employee->id)->whereDate('work_date', '2026-12-09')->value('income_usd'),
+        );
+
+        Livewire::test(EditWorkSchedule::class, ['record' => $schedule->getKey()])
+            ->fillForm(['income_usd' => 80.5])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('80.50', $schedule->fresh()->income_usd);
+    }
+
+    public function test_work_schedule_list_uses_the_shared_period_select(): void
+    {
+        $this->actingAs($this->admin);
+
+        $thisMonth = WorkSchedule::query()->create([
+            'assignee_user_id' => $this->employee->id,
+            'work_date' => now()->startOfMonth()->toDateString(),
+            'shift' => WorkShift::FullDay,
+            'income_usd' => 100,
+        ]);
+        $lastMonth = WorkSchedule::query()->create([
+            'assignee_user_id' => $this->employee->id,
+            'work_date' => now()->startOfMonth()->subMonth()->toDateString(),
+            'shift' => WorkShift::Morning,
+            'income_usd' => 40,
+        ]);
+
+        Livewire::test(ListWorkSchedules::class)
+            ->assertSet('selectedPeriod', 'this_month')
+            ->assertCanSeeTableRecords([$thisMonth])
+            ->assertCanNotSeeTableRecords([$lastMonth])
+            ->assertSee('Tổng')
+            ->assertTableColumnSummarySet('income_usd', 'total', 100)
+            ->set('selectedPeriod', 'last_month')
+            ->assertCanSeeTableRecords([$lastMonth])
+            ->assertCanNotSeeTableRecords([$thisMonth])
+            ->assertTableColumnSummarySet('income_usd', 'total', 40)
+            ->set('selectedPeriod', 'all')
+            ->assertCanSeeTableRecords([$thisMonth, $lastMonth])
+            ->assertTableColumnSummarySet('income_usd', 'total', 140);
     }
 
     public function test_report_suggestion_combines_auto_counts_with_manual_edits(): void

@@ -163,6 +163,65 @@ class GoogleAdsScriptIngestTest extends TestCase
         $script = GoogleAdsScript::render('/ingest', 'secret');
         $this->assertStringContainsString('campaigns.slice(i, i + CAMPAIGN_CHUNK)', $script);
         $this->assertStringContainsString('campaign_budget.amount_micros', $script);
+        $this->assertStringContainsString('FROM keyword_view', $script);
+        $this->assertStringContainsString('metrics.average_cpc', $script);
+        $this->assertStringContainsString('KEYWORDS_PERFORMANCE_REPORT', $script);
+        $this->assertStringContainsString('Impressions', $script);
+    }
+
+    public function test_ingest_saves_keyword_average_cpc_and_replaces_the_previous_list(): void
+    {
+        GoogleAdsAccount::query()->where('customer_id', '123-456-7890')->update(['auto_sync_enabled' => true]);
+        $headers = ['X-Api-Secret' => self::SECRET];
+        $payload = $this->payload();
+        $payload['reset_keywords'] = true;
+        $payload['period_from'] = '2026-10-13';
+        $payload['period_to'] = '2026-12-11';
+        $payload['keywords'] = [
+            [
+                'campaignId' => '998877',
+                'adGroup' => 'Nhóm 1',
+                'text' => 'sihoo chair',
+                'matchType' => 'PHRASE',
+                'averageCpcMicros' => 1_250_000,
+                'impressions' => 1_250,
+                'clicks' => 8,
+            ],
+            [
+                'campaignId' => '998877',
+                'adGroup' => 'Nhóm 1',
+                'text' => 'old keyword',
+                'matchType' => 'BROAD',
+                'averageCpcMicros' => 500_000,
+                'clicks' => 2,
+            ],
+        ];
+
+        $this->postJson('/api/ads/ingest', $payload, $headers)
+            ->assertOk()
+            ->assertJson(['keywords_saved' => 2]);
+
+        $campaign = GoogleAdsCampaign::query()->where('external_campaign_id', '998877')->firstOrFail();
+        $this->assertSame(2, $campaign->keywords()->count());
+        $this->assertEquals(1.25, (float) $campaign->keywords()->where('keyword', 'sihoo chair')->firstOrFail()->average_cpc);
+        $this->assertSame(1250, (int) $campaign->keywords()->where('keyword', 'sihoo chair')->firstOrFail()->impressions);
+        $this->assertSame(8, (int) $campaign->keywords()->where('keyword', 'sihoo chair')->firstOrFail()->clicks);
+
+        $payload['keywords'] = [[
+            'campaignId' => '998877',
+            'adGroup' => 'Nhóm 1',
+            'text' => 'sihoo chair',
+            'matchType' => 'PHRASE',
+            'averageCpcMicros' => 2_000_000,
+            'clicks' => 3,
+        ]];
+
+        $this->postJson('/api/ads/ingest', $payload, $headers)
+            ->assertOk()
+            ->assertJson(['keywords_saved' => 1]);
+
+        $this->assertSame(1, $campaign->keywords()->count());
+        $this->assertEquals(2.0, (float) $campaign->keywords()->firstOrFail()->average_cpc);
     }
 
     public function test_cost_history_and_monthly_snapshots_survive_resync(): void

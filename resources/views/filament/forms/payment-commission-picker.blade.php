@@ -11,8 +11,8 @@
         <div class="aff-pay-comm__bar">
             <p>Đã chọn {{ $selectedCount }}/{{ $payableCount }} · Tổng {{ $selectedTotal }}</p>
             <div class="aff-pay-comm__actions">
-                <button type="button" wire:click="selectAllPaymentCommissions">Chọn tất cả</button>
-                <button type="button" wire:click="clearPaymentCommissions" @disabled($selectedCount === 0)>Bỏ chọn</button>
+                <button type="button" wire:click="selectAllPaymentCommissions" wire:loading.attr="disabled">Chọn tất cả</button>
+                <button type="button" wire:click="clearPaymentCommissions" wire:loading.attr="disabled" @disabled($selectedCount === 0)>Bỏ chọn</button>
             </div>
         </div>
 
@@ -26,6 +26,8 @@
                     <label class="aff-pay-comm__row">
                         <input
                             type="checkbox"
+                            wire:key="payment-commission-checkbox-{{ $commission->id }}-{{ $checked ? 'selected' : 'unselected' }}"
+                            wire:loading.attr="disabled"
                             @checked($checked)
                             wire:click="togglePaymentCommission({{ $commission->id }})"
                         >

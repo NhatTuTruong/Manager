@@ -9,6 +9,7 @@ use App\Filament\Resources\AdCostResource\Pages\ListAdCosts;
 use App\Filament\Resources\CommissionResource\Pages\ListCommissions;
 use App\Filament\Resources\GoogleAdsCampaignResource\Pages\ListGoogleAdsCampaigns;
 use App\Filament\Resources\PaymentResource\Pages\ListPayments;
+use App\Filament\Resources\WorkScheduleResource\Pages\ListWorkSchedules;
 use App\Services\AdsReportMailbox;
 use App\Services\CurrencyConverter;
 use App\Services\DataImportService;
@@ -143,6 +144,7 @@ class AppServiceProvider extends ServiceProvider
                 ListCommissions::class,
                 ListGoogleAdsCampaigns::class,
                 ListPayments::class,
+                ListWorkSchedules::class,
             ],
         );
     }

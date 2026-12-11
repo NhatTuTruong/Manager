@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\CommissionStatus;
 use App\Filament\Resources\CommissionResource\Pages\CreateCommission;
+use App\Filament\Resources\CommissionResource\Pages\EditCommission;
 use App\Filament\Resources\CommissionResource\Pages\ListCommissions;
 use App\Models\Commission;
 use App\Models\Store;
@@ -61,7 +62,29 @@ class CommissionOrderAndCumulativeTest extends TestCase
         $this->assertSame(['ORD-A', 'ORD-B', 'ORD-C'], $commission->order_reference);
     }
 
-    public function test_order_count_defaults_to_number_of_order_codes(): void
+    public function test_order_count_defaults_to_one_when_empty(): void
+    {
+        $store = Store::query()->where('name', 'Project Demo')->firstOrFail();
+
+        Livewire::test(CreateCommission::class)
+            ->fillForm([
+                'store_id' => $store->id,
+                'occurred_on' => now()->toDateString(),
+                'amount' => 10,
+                'currency' => 'USD',
+                'status' => CommissionStatus::Pending->value,
+                'order_count' => null,
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $commission = Commission::query()->where('store_id', $store->id)->latest('id')->first();
+
+        $this->assertNotNull($commission);
+        $this->assertSame(1, $commission->order_count);
+    }
+
+    public function test_order_count_defaults_to_one_when_empty_with_order_codes(): void
     {
         $store = Store::query()->where('name', 'Project Demo')->firstOrFail();
 
@@ -75,6 +98,27 @@ class CommissionOrderAndCumulativeTest extends TestCase
         ]);
 
         $this->assertSame(['A1', 'B2'], $commission->order_reference);
+        $this->assertSame(1, $commission->order_count);
+    }
+
+    public function test_edit_commission_empty_order_count_defaults_to_one(): void
+    {
+        $store = Store::query()->where('name', 'Project Demo')->firstOrFail();
+        $commission = Commission::query()->create([
+            'store_id' => $store->id,
+            'occurred_on' => now()->toDateString(),
+            'amount' => 10,
+            'currency' => 'USD',
+            'status' => CommissionStatus::Pending,
+            'order_count' => 4,
+        ]);
+
+        Livewire::test(EditCommission::class, ['record' => $commission->getKey()])
+            ->fillForm(['order_count' => null])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(1, $commission->fresh()->order_count);
     }
 
     public function test_adding_commission_updates_store_order_dates(): void

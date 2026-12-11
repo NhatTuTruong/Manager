@@ -10,6 +10,7 @@ use App\Filament\Resources\WorkScheduleResource\Pages;
 use App\Models\Scopes\AssigneeScope;
 use App\Models\User;
 use App\Models\WorkSchedule;
+use App\Support\Money;
 use App\Support\Tenancy;
 use BackedEnum;
 use Closure;
@@ -21,12 +22,14 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -101,6 +104,12 @@ class WorkScheduleResource extends Resource
                     ->visible(fn ($get): bool => $get('shift') === WorkShift::Custom || $get('shift') === WorkShift::Custom->value)
                     ->required(fn ($get): bool => $get('shift') === WorkShift::Custom || $get('shift') === WorkShift::Custom->value)
                     ->after('start_time'),
+                TextInput::make('income_usd')
+                    ->label('Thu nhập')
+                    ->numeric()
+                    ->minValue(0)
+                    ->prefix('$')
+                    ->helperText('Số tiền mặc định, đơn vị USD. Có thể để trống.'),
                 Textarea::make('note')->label('Ghi chú')->rows(3)->columnSpanFull(),
             ]),
         ]);
@@ -119,6 +128,11 @@ class WorkScheduleResource extends Resource
                         ? $record->start_time->format('H:i').' – '.$record->end_time->format('H:i')
                         : '—')
                     ->placeholder('—'),
+                TextColumn::make('income_usd')
+                    ->label('Thu nhập')
+                    ->formatStateUsing(Money::formatter())
+                    ->placeholder('—')
+                    ->summarize(Sum::make('total')->label('Tổng')->formatStateUsing(Money::formatter())),
                 TextColumn::make('note')->label('Ghi chú')->limit(60)->placeholder('—'),
             ])
             ->filters([

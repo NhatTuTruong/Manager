@@ -154,7 +154,10 @@ class TabularImport
             $value = $cell->getValue();
 
             if (is_numeric($value)) {
-                return ExcelDate::excelToDateTimeObject((float) $value)->format('d/m/Y');
+                $serial = (float) $value;
+                $date = ExcelDate::excelToDateTimeObject($serial);
+
+                return ($serial >= 0 && $serial < 1) ? $date->format('H:i') : $date->format('d/m/Y');
             }
         }
 

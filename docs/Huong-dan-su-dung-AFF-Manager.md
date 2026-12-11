@@ -179,12 +179,12 @@ Link, email, tài khoản và mật khẩu vào mạng affiliate. Mật khẩu m
 
 **Đơn hàng**
 
-**Đơn đầu tiên** và **Đơn gần nhất** được ghi lại từ ngày của hoa hồng không bị từ chối. Bạn có thể sửa tay. Trang **Chưa có đơn** và chuông “không phát sinh đơn” đọc **Đơn gần nhất**.
+**Đơn đầu tiên** và **Đơn gần nhất** được ghi lại từ ngày của hoa hồng không bị từ chối. Bạn có thể sửa tay. Trang **Theo dõi Store** và chuông “không phát sinh đơn” đọc **Đơn gần nhất**.
 
 **Ads và vận hành**
 
 - **Đang chạy Ads** và **Ngày chạy Ads** là cờ bạn tự bật, để lọc danh sách. Chi phí thật vẫn phải có dòng ở menu Chi phí Ads thì báo cáo mới trừ.
-- **Tài khoản bị khóa** và **Affiliate Link đã đổi** làm Store xuất hiện ở trang Chưa có đơn và trên chuông, kể cả khi vẫn còn đơn.
+- **Tài khoản bị khóa** và **Affiliate Link đã đổi** làm Store xuất hiện ở trang Theo dõi Store và trên chuông, kể cả khi vẫn còn đơn.
 
 **Nhắc thanh toán**
 
@@ -470,9 +470,9 @@ Chuông “Store chủ lực” chỉ hiện Store đang lưu nhãn **S**.
 
 Ô **Cảnh báo khi lỗ trên** không đổi nhãn này. Nó chỉ bật dòng “Đang lỗ” khi lợi nhuận tạm tính cả đời (hoa hồng − Ads) lỗ sâu hơn ngưỡng. Một Store có thể là **C – Lợi nhuận thấp** (hoa hồng vẫn nhỉnh hơn Ads) mà không vào chuông lỗ, hoặc là **D** mà chưa tới ngưỡng lỗ bạn đặt.
 
-### 8.3. Chưa có đơn
+### 8.3. Theo dõi Store
 
-**Phân tích → Chưa có đơn** hiện Store nếu **một** trong các việc sau đúng:
+**Phân tích → Theo dõi Store** hiện toàn bộ Store. Có thể lọc có đơn / không có đơn và thanh toán. Cảnh báo chưa có đơn vẫn đúng nếu **một** trong các việc sau đúng:
 
 - Chưa từng có **Đơn gần nhất**
 - **Đơn gần nhất** đã cũ hơn số ngày ở **Cảnh báo chưa có đơn sau** (tính tới hôm nay)
@@ -583,7 +583,7 @@ Các ô này là ngưỡng cảnh báo, trừ hai ô được ghi chú riêng. �
 | Cảnh báo khi lỗ trên | Chuông và khối “Cần xử lý ngay”. Lợi nhuận tạm tính cả đời = hoa hồng không bị từ chối − Ads. Báo khi số này ≤ −(ngưỡng). Ngưỡng $50 thì lỗ $50 hoặc sâu hơn mới hiện |
 | Đề xuất dừng khi lỗ trên | Được lưu lại, hiện **chưa** gắn vào nhãn Store hay chuông |
 | Đẩy mạnh khi ROI trên | Được lưu lại, hiện **chưa** gắn vào nhãn Store hay chuông. Nhãn S/A/B/C/D/N tính theo mục 8.2 |
-| Cảnh báo chưa có đơn sau | Trang Chưa có đơn, và chuông “không phát sinh đơn” với Store chưa từng có đơn |
+| Cảnh báo chưa có đơn sau | Trang Theo dõi Store, và chuông “không phát sinh đơn” với Store chưa từng có đơn |
 | Cảnh báo khi chi phí Ads trên | Khối “Cần xử lý ngay” trên Tổng quan, so với tổng Ads quy USD của cả đời Store |
 | Cảnh báo khi chi phí Ads (VNĐ) trên | Cùng khối đó, nhưng chỉ cộng các dòng Ads **nhập bằng VNĐ**, so số tiền gốc chứ không qua USD |
 | Hoa hồng chờ quá hạn sau | Chuông “chưa cập nhật hoa hồng”: còn trạng thái Chờ duyệt, và Ngày thanh toán dự kiến đã qua ngần này |

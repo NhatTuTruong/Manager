@@ -6,6 +6,7 @@ use App\Http\Controllers\HeaderNotificationReadController;
 use App\Services\CommissionCsvService;
 use App\Services\PaymentCsvService;
 use App\Services\StoreCsvService;
+use App\Services\WorkScheduleCsvService;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function (): void {
@@ -17,4 +18,5 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/samples/store.csv', fn (StoreCsvService $csv) => $csv->downloadSample())->name('samples.stores');
     Route::get('/samples/hoa-hong.csv', fn (CommissionCsvService $csv) => $csv->downloadSample())->name('samples.commissions');
     Route::get('/samples/thanh-toan.csv', fn (PaymentCsvService $csv) => $csv->downloadSample())->name('samples.payments');
+    Route::get('/samples/lich-lam-viec.csv', fn (WorkScheduleCsvService $csv) => $csv->downloadSample())->name('samples.work-schedules');
 });

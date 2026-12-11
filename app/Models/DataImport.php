@@ -16,6 +16,7 @@ class DataImport extends Model
         'commissions' => 'Hoa hồng',
         'payments' => 'Thanh toán',
         'google_ads' => 'Google Ads',
+        'work_schedules' => 'Lịch làm việc',
     ];
 
     protected $fillable = ['type', 'filename', 'affected_records', 'changes', 'errors', 'user_id', 'restored_by', 'restored_at'];

@@ -43,7 +43,7 @@ Giao diện quản trị tiếng Việt, thiết kế cho công việc hằng ng
 | **Tài chính** | Hoa hồng, thanh toán, lịch thanh toán |
 | **Quảng cáo** | Tài khoản Google Ads, Campaign, chi phí Ads |
 | **Tự động hóa** | Mẫu email Gmail, lịch sử gửi email |
-| **Phân tích** | Doanh thu, đánh giá Store, Store chưa có đơn, báo cáo |
+| **Phân tích** | Doanh thu, đánh giá Store, Theo dõi Store, báo cáo |
 | **Hệ thống** | Cài đặt ngưỡng, tiền tệ, lịch nhắc |
 
 ---
@@ -266,9 +266,9 @@ Hệ thống tự gắn nhãn theo ngưỡng bạn cấu hình. Hoa hồng và c
 
 Có nút **Tính lại đánh giá** cho toàn bộ Store.
 
-### 11.3. Store chưa có đơn
+### 11.3. Theo dõi Store
 
-Liệt kê Store không có đơn trong số ngày cảnh báo (ví dụ 14 hoặc 30 ngày), hoặc chưa từng có đơn. Giúp phát hiện Store “chết” sớm.
+Liệt kê toàn bộ Store, lọc theo có/không đơn và thanh toán. Giúp phát hiện Store chưa có đơn, đơn cũ, hoặc không thanh toán.
 
 ### 11.4. Báo cáo tổng hợp
 

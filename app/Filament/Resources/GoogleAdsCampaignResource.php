@@ -7,6 +7,7 @@ use App\Filament\Concerns\RestrictsDataManagement;
 use App\Filament\Filters\StoreMappingFilter;
 use App\Filament\Resources\GoogleAdsCampaignResource\Pages;
 use App\Models\GoogleAdsCampaign;
+use App\Services\GoogleAdsKeywordReport;
 use App\Support\Money;
 use App\Support\StoreNameDisplay;
 use BackedEnum;
@@ -18,6 +19,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -48,26 +50,40 @@ class GoogleAdsCampaignResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->components([
-            Section::make('Liên kết Campaign → Store')
-                ->columns(2)
-                ->schema([
-                    Select::make('google_ads_account_id')->label('Tài khoản Google Ads')->relationship('account', 'name')->required()->preload(),
-                    Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload(),
-                    TextInput::make('name')->label('Tên Campaign')->required(),
-                    TextInput::make('external_campaign_id')->label('Campaign ID'),
-                    Select::make('status')->label('Trạng thái')->options([
-                        'enabled' => 'Đang bật',
-                        'paused' => 'Tạm dừng',
-                        'removed' => 'Đã xóa',
-                    ])->default('enabled'),
-                    TextInput::make('budget_usd')
-                        ->label('Ngân sách')
-                        ->numeric()
-                        ->minValue(0)
-                        ->helperText('Ngân sách ngày, quy USD.'),
-                ]),
-        ]);
+        return $schema
+            ->columns(['default' => 1, 'lg' => 2])
+            ->components([
+                Section::make('Liên kết Campaign → Store')
+                    ->columns(2)
+                    ->schema([
+                        Select::make('google_ads_account_id')->label('Tài khoản Google Ads')->relationship('account', 'name')->required()->preload(),
+                        Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload(),
+                        TextInput::make('name')->label('Tên Campaign')->required(),
+                        TextInput::make('external_campaign_id')->label('Campaign ID'),
+                        Select::make('status')->label('Trạng thái')->options([
+                            'enabled' => 'Đang bật',
+                            'paused' => 'Tạm dừng',
+                            'removed' => 'Đã xóa',
+                        ])->default('enabled'),
+                        TextInput::make('budget_usd')
+                            ->label('Ngân sách')
+                            ->numeric()
+                            ->minValue(0)
+                            ->helperText('Ngân sách ngày, quy USD.'),
+                    ]),
+                Section::make('Từ khóa')
+                    ->visible(fn (string $operation): bool => $operation === 'edit')
+                    ->schema([
+                        View::make('filament.forms.campaign-keywords')
+                            ->viewData(function (?GoogleAdsCampaign $record): array {
+                                if (! $record?->exists) {
+                                    return ['keywords' => [], 'period' => '', 'message' => null];
+                                }
+
+                                return app(GoogleAdsKeywordReport::class)->forCampaign($record);
+                            }),
+                    ]),
+            ]);
     }
 
     public static function table(Table $table): Table

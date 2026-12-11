@@ -56,6 +56,7 @@ class Store extends Model
         'reminder_day_3',
         'account_locked',
         'affiliate_link_changed',
+        'does_not_pay',
         'notes',
     ];
 
@@ -77,6 +78,7 @@ class Store extends Model
             'auto_reminder_enabled' => 'boolean',
             'account_locked' => 'boolean',
             'affiliate_link_changed' => 'boolean',
+            'does_not_pay' => 'boolean',
         ];
     }
 

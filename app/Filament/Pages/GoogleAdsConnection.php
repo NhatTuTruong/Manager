@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\NavGroup;
+use App\Filament\Concerns\ChecksSidebarPermission;
 use App\Models\AppSetting;
 use App\Support\GoogleAdsScript;
 use BackedEnum;
@@ -27,7 +28,7 @@ use Illuminate\Support\Str;
  */
 class GoogleAdsConnection extends Page
 {
-    use \App\Filament\Concerns\ChecksSidebarPermission;
+    use ChecksSidebarPermission;
 
     protected static ?string $permissionKey = 'google_ads_connection';
 
@@ -49,7 +50,7 @@ class GoogleAdsConnection extends Page
     #[Unexposed]
     public function getSubheading(): string|Htmlable|null
     {
-        return 'Dán Google Ads Script bên dưới vào tài khoản Google Ads (hoặc MCC). Script tự gửi chi phí, click, hiển thị, chuyển đổi theo Campaign/ngày về web mỗi giờ.';
+        return 'Dán Google Ads Script bên dưới vào tài khoản Google Ads (hoặc MCC). Script tự gửi chi phí theo Campaign và CPC trung bình của từng từ khóa về web mỗi giờ.';
     }
 
     public function mount(): void
@@ -87,7 +88,7 @@ class GoogleAdsConnection extends Page
                     Text::make('1. Trong Google Ads (tài khoản MCC hoặc tài khoản thường): Công cụ → Thao tác hàng loạt → Tập lệnh → dấu “+”.'),
                     Text::make('2. Xóa nội dung mẫu, dán toàn bộ script bên dưới, bấm “Ủy quyền” để cấp quyền.'),
                     Text::make('3. Chạy thử một lần để tài khoản xuất hiện trên web. Vào Tài khoản Google Ads, bật “Nhận dữ liệu từ Script”, rồi chạy lại. Nếu Nhật ký có “ignored_disabled”:true thì tài khoản chưa bật nhận dữ liệu.'),
-                    Text::make('4. Lưu, rồi đặt Tần suất “Hằng giờ”. Script lấy '.GoogleAdsScript::SYNC_DAYS.' ngày gần nhất mỗi lần chạy và ghi đè theo Campaign + ngày nên không bị trùng.'),
+                    Text::make('4. Lưu, rồi đặt Tần suất “Hằng giờ”. Script lấy '.GoogleAdsScript::SYNC_DAYS.' ngày gần nhất mỗi lần chạy, gồm chi phí Campaign và CPC trung bình của từng từ khóa. Nếu vừa cập nhật script, hãy sao chép lại và chạy một lần.'),
                     Text::make('Campaign được gán Store khi tên Campaign chứa tên Store. Campaign chưa khớp Store sẽ được lưu nhưng chưa tính chi phí.'),
                 ]),
             Section::make('Google Ads Script')

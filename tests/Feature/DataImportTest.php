@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\DataImportResource;
 use App\Filament\Resources\DataImportResource\Pages\ListDataImports;
 use App\Filament\Resources\StoreResource\Pages\CreateStore;
 use App\Models\Commission;
@@ -12,6 +13,7 @@ use App\Services\CommissionCsvService;
 use App\Services\DataImportService;
 use App\Services\StoreCsvService;
 use DomainException;
+use Filament\Notifications\NotificationMailbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use RuntimeException;
@@ -28,6 +30,23 @@ class DataImportTest extends TestCase
         $this->seed();
         $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());
         Store::query()->firstOrCreate(['name' => 'Project Demo']);
+    }
+
+    public function test_import_notifications_link_to_import_history_for_success_and_failure(): void
+    {
+        foreach ([1, 0] as $imported) {
+            DataImportService::notifyResult('Store', ['imported' => $imported], 'stores.csv', 766);
+
+            $mailbox = app(NotificationMailbox::class);
+            $mailbox->flush();
+            $notifications = $mailbox->pull();
+            $notification = end($notifications);
+
+            $this->assertSame($imported > 0 ? 'success' : 'warning', $notification['status']);
+            $action = $notification['actions'][0];
+            $this->assertSame('Xem chi tiết', $action['label']);
+            $this->assertSame(DataImportResource::getUrl('index'), $action['url']);
+        }
     }
 
     public function test_history_lists_imports_and_restore_reverts_updates_and_inserts(): void
