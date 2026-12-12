@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ContactType;
 use App\Filament\Resources\DataImportResource;
 use App\Filament\Resources\DataImportResource\Pages\ListDataImports;
 use App\Filament\Resources\StoreResource\Pages\CreateStore;
@@ -81,6 +82,28 @@ class DataImportTest extends TestCase
             $this->assertTrue(Commission::query()->whereOrderReference('IMPORT-NEW')->exists());
             $this->assertNull($batch->fresh()->restored_at);
         }
+    }
+
+    public function test_restore_imported_store_removes_contacts_created_with_it(): void
+    {
+        $history = app(DataImportService::class);
+        $store = $history->run('stores', 'stores.csv', function (): Store {
+            $store = Store::query()->create(['name' => 'Imported With Contact']);
+            $store->contacts()->create([
+                'type' => ContactType::PaymentSupport,
+                'name' => 'Imported With Contact Support',
+                'email' => 'partner@example.com',
+            ]);
+
+            return $store;
+        });
+        $batch = DataImport::query()->where('filename', 'stores.csv')->sole();
+
+        $history->restore($batch);
+
+        $this->assertModelMissing($store);
+        $this->assertDatabaseMissing('store_contacts', ['email' => 'partner@example.com']);
+        $this->assertNotNull($batch->fresh()->restored_at);
     }
 
     public function test_restore_does_not_cascade_delete_records_added_after_import(): void

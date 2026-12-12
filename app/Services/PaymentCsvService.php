@@ -47,7 +47,7 @@ class PaymentCsvService
     }
 
     /**
-     * @return array{imported: int, skipped: int, errors: list<array{line: int, message: string}>, rows: int, valid: int, invalid: int, duplicates: int}
+     * @return array{imported: int, skipped: int, errors: list<array{line: int, message: string}>, rows: int, valid: int, invalid: int, duplicates: int, blocked?: bool, note?: string}
      */
     public function importFromPath(string $path): array
     {
@@ -64,6 +64,9 @@ class PaymentCsvService
         $duplicates = 0;
         $rowCount = 0;
         $errors = [];
+        $blocked = false;
+        $pending = [];
+        $months = app(FinanceMonthService::class);
 
         foreach ($rows as $index => $row) {
             $line = $index + 2;
@@ -100,6 +103,16 @@ class PaymentCsvService
                 continue;
             }
 
+            $closedMonth = $months->firstClosed([$date->format('Y-m')]);
+
+            if ($closedMonth !== null) {
+                $skipped++;
+                $errors[] = ['line' => $line, 'message' => $months->importClosedMessage($closedMonth)];
+                $blocked = true;
+
+                continue;
+            }
+
             $store = StoreLookup::find($storeName);
 
             if (! $store) {
@@ -117,25 +130,51 @@ class PaymentCsvService
                 'method' => $this->parseMethod($this->cell($row, $map, 'method')),
                 'notes' => $this->nullable($this->cell($row, $map, 'notes')),
             ];
-            $duplicate = $reference !== '' && Payment::query()
-                ->where('store_id', $store->id)
-                ->where('reference', $reference)
-                ->exists();
+            $existing = $reference !== ''
+                ? Payment::query()->where('store_id', $store->id)->where('reference', $reference)->first()
+                : null;
+            $lockedExisting = $months->firstClosed($this->existingPaymentMonths($existing));
 
-            if ($duplicate) {
-                $duplicates++;
+            if ($lockedExisting !== null) {
+                $skipped++;
+                $errors[] = ['line' => $line, 'message' => $months->importClosedMessage($lockedExisting)];
+                $blocked = true;
+
+                continue;
             }
 
-            if ($reference !== '') {
+            $pending[] = [
+                'existing' => $existing,
+                'store_id' => $store->id,
+                'reference' => $reference,
+                'attributes' => $attributes,
+            ];
+        }
+
+        if ($blocked) {
+            return $months->blockedImportResult($rowCount, $errors);
+        }
+
+        $seenReferences = [];
+
+        foreach ($pending as $item) {
+            if ($item['reference'] !== '') {
+                $key = $item['store_id']."\0".$item['reference'];
+
+                if ($item['existing'] !== null || isset($seenReferences[$key])) {
+                    $duplicates++;
+                }
+
+                $seenReferences[$key] = true;
                 Payment::query()->updateOrCreate(
-                    ['store_id' => $store->id, 'reference' => $reference],
-                    $attributes,
+                    ['store_id' => $item['store_id'], 'reference' => $item['reference']],
+                    $item['attributes'],
                 );
             } else {
                 Payment::query()->create([
-                    'store_id' => $store->id,
+                    'store_id' => $item['store_id'],
                     'reference' => null,
-                    ...$attributes,
+                    ...$item['attributes'],
                 ]);
             }
 
@@ -192,6 +231,30 @@ class PaymentCsvService
         }
 
         return $map;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function existingPaymentMonths(?Payment $existing): array
+    {
+        if (! $existing) {
+            return [];
+        }
+
+        $months = [];
+
+        if ($existing->paid_on) {
+            $months[] = $existing->paid_on->format('Y-m');
+        }
+
+        foreach ($existing->periods()->pluck('period_month') as $month) {
+            if (filled($month)) {
+                $months[] = substr((string) $month, 0, 7);
+            }
+        }
+
+        return $months;
     }
 
     private function parseMethod(string $value): ?PaymentMethod

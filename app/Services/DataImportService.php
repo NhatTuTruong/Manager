@@ -164,6 +164,11 @@ class DataImportService
 
     public static function notifyResult(string $noun, mixed $result, ?string $filename = null, ?int $bytes = null, ?string $note = null): void
     {
+        if (($note === null || $note === '') && is_array($result) && filled($result['note'] ?? null)) {
+            $note = (string) $result['note'];
+        }
+
+        $blocked = is_array($result) && ($result['blocked'] ?? false) === true;
         $saved = is_int($result)
             ? $result
             : (int) ($result['imported'] ?? ((int) ($result['valid'] ?? 0) + (int) ($result['duplicates'] ?? 0)));
@@ -179,6 +184,22 @@ class DataImportService
                 'rows' => self::summaryRows($filename, $bytes ?? 0, $result),
                 'note' => $detail !== '' ? $detail : null,
             ])->render());
+
+        if ($blocked) {
+            Notification::make()
+                ->title('Tháng đã chốt')
+                ->body($body ?? FinanceMonthService::IMPORT_BLOCKED_NOTE)
+                ->danger()
+                ->actions([
+                    Action::make('viewDetails')
+                        ->label('Xem chi tiết')
+                        ->button()
+                        ->url(DataImportResource::getUrl('index')),
+                ])
+                ->send();
+
+            return;
+        }
 
         if ($saved === 0) {
             Notification::make()
@@ -278,6 +299,7 @@ class DataImportService
                 if ($before !== null) {
                     $row->update(array_diff_key($before, ['id' => true]));
                 } else {
+                    $this->removeIgnoredReferences($table, $after);
                     $this->ensureNoReferences($table, $after);
                     $row->delete();
                 }
@@ -293,6 +315,16 @@ class DataImportService
         $row = DB::table($table)->where('id', $id)->lockForUpdate()->first();
 
         return $row ? (array) $row : null;
+    }
+
+    /** @param array<string, mixed> $row */
+    private function removeIgnoredReferences(string $table, array $row): void
+    {
+        if ($table !== 'stores') {
+            return;
+        }
+
+        DB::table('store_contacts')->where('store_id', $row['id'])->delete();
     }
 
     /** @param array<string, mixed> $row */

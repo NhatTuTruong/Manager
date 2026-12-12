@@ -10,6 +10,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\View;
 use Filament\Support\Icons\Heroicon;
 
 class ImportGoogleAdsCsvAction
@@ -21,9 +22,13 @@ class ImportGoogleAdsCsvAction
             ->visible(fn (): bool => AdCostResource::canCreate())
             ->icon(Heroicon::OutlinedArrowUpTray)
             ->schema([
+                View::make('filament.forms.csv-sample-download')
+                    ->viewData([
+                        'url' => null,
+                        'hint' => 'Xuất Báo cáo chiến dịch từ Google Ads (xlsx): Chiến dịch, Chi phí, Số lượt hiển thị, Lượt nhấp, CPC, CTR, Mã đơn vị tiền tệ.',
+                    ]),
                 FileUpload::make('file')
                     ->label('Tệp Excel (.xlsx)')
-                    ->helperText('Xuất Báo cáo chiến dịch từ Google Ads (xlsx): Chiến dịch, Chi phí, Số lượt hiển thị, Lượt nhấp, CPC, CTR, Mã đơn vị tiền tệ.')
                     ->acceptedFileTypes([
                         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                         'application/vnd.ms-excel',

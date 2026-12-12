@@ -214,15 +214,22 @@ class StoreMetricsService
     public function performanceTrend(?Carbon $from, ?Carbon $until): array
     {
         $commissionsQuery = Commission::query()->where('status', '!=', CommissionStatus::Rejected);
+        $recognizedQuery = Commission::query()->whereIn('status', [CommissionStatus::Approved, CommissionStatus::Paid]);
         $adsQuery = AdCost::query()->withoutDuplicateConnections();
         $allTime = $from === null || $until === null;
 
         if (! $allTime) {
             $commissionsQuery->whereDate('occurred_on', '>=', $from)->whereDate('occurred_on', '<=', $until);
+            $recognizedQuery->whereDate('occurred_on', '>=', $from)->whereDate('occurred_on', '<=', $until);
             $adsQuery->whereDate('period_date', '>=', $from)->whereDate('period_date', '<=', $until);
         }
 
         $commissions = $commissionsQuery
+            ->selectRaw('occurred_on, SUM(amount_usd) as total')
+            ->groupBy('occurred_on')
+            ->pluck('total', 'occurred_on');
+
+        $recognized = $recognizedQuery
             ->selectRaw('occurred_on, SUM(amount_usd) as total')
             ->groupBy('occurred_on')
             ->pluck('total', 'occurred_on');
@@ -253,16 +260,23 @@ class StoreMetricsService
 
         $keyLength = $byDay ? 10 : 7;
 
+        $recognizedByBucket = [];
+
         foreach ($commissions as $date => $total) {
-            $trend[substr($date, 0, $keyLength)]['commissions'] += (float) $total;
+            $trend[substr((string) $date, 0, $keyLength)]['commissions'] += (float) $total;
+        }
+
+        foreach ($recognized as $date => $total) {
+            $key = substr((string) $date, 0, $keyLength);
+            $recognizedByBucket[$key] = ($recognizedByBucket[$key] ?? 0) + (float) $total;
         }
 
         foreach ($ads as $date => $total) {
-            $trend[substr($date, 0, $keyLength)]['ads'] += (float) $total;
+            $trend[substr((string) $date, 0, $keyLength)]['ads'] += (float) $total;
         }
 
-        foreach ($trend as &$bucket) {
-            $bucket['profit'] = round($bucket['commissions'] - $bucket['ads'], 2);
+        foreach ($trend as $key => &$bucket) {
+            $bucket['profit'] = round(($recognizedByBucket[$key] ?? 0) - $bucket['ads'], 2);
         }
 
         return $trend;
@@ -298,6 +312,9 @@ class StoreMetricsService
             $adsQuery->whereDate('period_date', '>=', $from)->whereDate('period_date', '<=', $until);
         }
 
+        $recognized = (float) (clone $commissionsQuery)
+            ->whereIn('status', [CommissionStatus::Approved, CommissionStatus::Paid])
+            ->sum('amount_usd');
         $commissions = (float) $commissionsQuery->sum('amount_usd');
         $paid = (float) $paymentsQuery->sum('amount_usd');
         $ads = (float) $adsQuery->sum('cost_usd');
@@ -313,7 +330,7 @@ class StoreMetricsService
             'paid' => $paid,
             'unpaid' => round($commissions - $paid, 2),
             'ads' => $ads,
-            'estimated_profit' => round($commissions - $ads, 2),
+            'estimated_profit' => round($recognized - $ads, 2),
         ];
     }
 

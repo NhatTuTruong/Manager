@@ -16,6 +16,8 @@ class FinanceMonthService
 {
     public const LOCKED_MESSAGE = 'Tháng đã chốt. Hãy nhờ quản trị viên mở lại trước khi thêm, sửa hoặc xóa.';
 
+    public const IMPORT_BLOCKED_NOTE = 'File có dữ liệu thuộc tháng đã chốt nên không nhập dòng nào.';
+
     /** @var list<string>|null */
     private ?array $closedMonths = null;
 
@@ -159,6 +161,48 @@ class FinanceMonthService
 
             $fail(self::LOCKED_MESSAGE);
         };
+    }
+
+    /**
+     * @param  list<string|null>  $months
+     */
+    public function firstClosed(array $months): ?string
+    {
+        foreach ($months as $month) {
+            $key = $this->monthKey($month);
+
+            if ($key !== null && $this->isClosed($key)) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    public function importClosedMessage(string $month): string
+    {
+        $label = Carbon::createFromFormat('!Y-m', $month)->format('m/Y');
+
+        return "Tháng {$label} đã chốt. Hãy nhờ quản trị viên mở lại trước khi nhập.";
+    }
+
+    /**
+     * @param  list<array{line: int, message: string}>  $errors
+     * @return array{imported: int, skipped: int, errors: list<array{line: int, message: string}>, rows: int, valid: int, invalid: int, duplicates: int, blocked: true, note: string}
+     */
+    public function blockedImportResult(int $rows, array $errors): array
+    {
+        return [
+            'imported' => 0,
+            'skipped' => $rows,
+            'errors' => $errors,
+            'rows' => $rows,
+            'valid' => 0,
+            'invalid' => count($errors),
+            'duplicates' => 0,
+            'blocked' => true,
+            'note' => self::IMPORT_BLOCKED_NOTE,
+        ];
     }
 
     public function monthKey(mixed $value): ?string

@@ -35,7 +35,7 @@ class BusinessOverviewStats extends StatsOverviewWidget
                 ->extraAttributes($this->tone('amber')),
             Stat::make('Lợi nhuận tạm tính', Money::usd($totals['estimated_profit']))
                 ->icon(Heroicon::OutlinedArrowTrendingUp)
-                ->description('Hoa hồng trừ chi phí Ads')
+                ->description('Hoa hồng đã duyệt và đã thanh toán trừ chi phí Ads')
                 ->color($totals['estimated_profit'] >= 0 ? 'success' : 'danger')
                 ->extraAttributes($this->tone($totals['estimated_profit'] >= 0 ? 'green' : 'red')),
             Stat::make('Lợi nhuận thực tế', Money::usd($actualProfit))

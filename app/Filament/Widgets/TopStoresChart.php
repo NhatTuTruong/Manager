@@ -31,8 +31,8 @@ class TopStoresChart extends ChartWidget
     {
         $rows = app(StoreMetricsService::class)
             ->forAllStores(...$this->dashboardPeriod())
-            ->filter(fn (array $row): bool => $row['estimated_profit'] > 0)
-            ->sortByDesc('estimated_profit')
+            ->filter(fn (array $row): bool => $row['recognized_profit'] > 0)
+            ->sortByDesc('recognized_profit')
             ->take(10)
             ->values();
 
@@ -40,7 +40,7 @@ class TopStoresChart extends ChartWidget
             'datasets' => [
                 [
                     'label' => 'LN tạm tính ('.DisplayCurrency::current().')',
-                    'data' => $rows->map(fn (array $row): float => DisplayCurrency::fromUsd($row['estimated_profit']))->all(),
+                    'data' => $rows->map(fn (array $row): float => DisplayCurrency::fromUsd($row['recognized_profit']))->all(),
                     'backgroundColor' => '#10b981',
                 ],
             ],

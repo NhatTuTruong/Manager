@@ -8,12 +8,16 @@ use App\Enums\PaymentMethod;
 use App\Enums\StoreStatus;
 use App\Filament\Resources\StoreResource\Pages\CreateStore;
 use App\Models\Commission;
+use App\Models\DataImport;
 use App\Models\Payment;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\CommissionCsvService;
+use App\Services\DataImportService;
+use App\Services\FinanceMonthService;
 use App\Services\PaymentCsvService;
 use App\Services\StoreCsvService;
+use Filament\Notifications\NotificationMailbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -289,6 +293,86 @@ CSV);
         $this->assertSame(1, $xlsxStats['imported']);
         $this->assertSame('2026-11-25', optional(Commission::query()->whereOrderReference('ProjectDemo-XLSX-001')->first())->occurred_on?->toDateString());
         @unlink($xlsxPath);
+    }
+
+    public function test_closed_month_rejects_the_whole_commission_file_and_records_the_error(): void
+    {
+        $closed = now()->startOfMonth()->subMonth();
+        app(FinanceMonthService::class)->close($closed->format('Y-m'));
+        $open = now()->format('d/m/Y');
+        $closedDate = $closed->format('d/m/Y');
+        $path = $this->tempCsv("Store,Ngày phát sinh,Số tiền,Mã đơn\nProject Demo,{$open},10,OPEN-ROW\nProject Demo,{$closedDate},20,CLOSED-ROW\n");
+        $before = Commission::query()->count();
+
+        $result = app(DataImportService::class)->run(
+            'commissions',
+            'hoa-hong.csv',
+            fn (): array => app(CommissionCsvService::class)->importFromPath($path),
+        );
+
+        $this->assertSame($before, Commission::query()->count());
+        $this->assertFalse(Commission::query()->whereOrderReference('OPEN-ROW')->exists());
+        $this->assertSame(0, $result['imported']);
+        $this->assertTrue($result['blocked']);
+        $this->assertSame(FinanceMonthService::IMPORT_BLOCKED_NOTE, $result['note']);
+        $import = DataImport::query()->where('filename', 'hoa-hong.csv')->first();
+        $this->assertNotNull($import);
+        $this->assertSame(0, $import->affected_records);
+        $this->assertStringContainsString('đã chốt', (string) ($import->errors[0]['message'] ?? ''));
+        $this->assertSame(3, $import->errors[0]['line']);
+
+        DataImportService::notifyResult('hoa hồng', $result, 'hoa-hong.csv', 120);
+        $mailbox = app(NotificationMailbox::class);
+        $mailbox->flush();
+        $notifications = $mailbox->pull();
+        $notification = end($notifications);
+        $this->assertSame('Tháng đã chốt', $notification['title']);
+        $this->assertSame('danger', $notification['status']);
+
+        $openOnly = $this->tempCsv("Store,Ngày phát sinh,Số tiền,Mã đơn\nProject Demo,{$open},15,OPEN-ONLY\n");
+        $saved = app(CommissionCsvService::class)->importFromPath($openOnly);
+        $this->assertSame(1, $saved['imported']);
+        $this->assertTrue(Commission::query()->whereOrderReference('OPEN-ONLY')->exists());
+    }
+
+    public function test_closed_month_rejects_the_whole_payment_file_and_records_the_error(): void
+    {
+        $store = Store::query()->where('name', 'Project Demo')->firstOrFail();
+        $existing = Payment::query()->create([
+            'store_id' => $store->id,
+            'paid_on' => now()->toDateString(),
+            'amount' => 40,
+            'currency' => 'USD',
+            'reference' => 'PAY-OPEN',
+        ]);
+        $closed = now()->startOfMonth()->subMonth();
+        app(FinanceMonthService::class)->close($closed->format('Y-m'));
+        $path = $this->tempCsv("Store,Ngày nhận,Số tiền,Mã giao dịch\nProject Demo,".now()->format('d/m/Y').",99,PAY-OPEN\nProject Demo,".$closed->format('d/m/Y').",20,PAY-CLOSED\n");
+        $before = Payment::query()->count();
+
+        $result = app(DataImportService::class)->run(
+            'payments',
+            'thanh-toan.csv',
+            fn (): array => app(PaymentCsvService::class)->importFromPath($path),
+        );
+
+        $this->assertSame($before, Payment::query()->count());
+        $this->assertSame('40.00', $existing->fresh()->amount);
+        $this->assertFalse(Payment::query()->where('reference', 'PAY-CLOSED')->exists());
+        $this->assertSame(0, $result['imported']);
+        $this->assertTrue($result['blocked']);
+        $import = DataImport::query()->where('filename', 'thanh-toan.csv')->first();
+        $this->assertNotNull($import);
+        $this->assertSame(0, $import->affected_records);
+        $this->assertStringContainsString($closed->format('m/Y'), (string) ($import->errors[0]['message'] ?? ''));
+
+        DataImportService::notifyResult('thanh toán', $result, 'thanh-toan.csv', 80);
+        $mailbox = app(NotificationMailbox::class);
+        $mailbox->flush();
+        $notifications = $mailbox->pull();
+        $notification = end($notifications);
+        $this->assertSame('Tháng đã chốt', $notification['title']);
+        $this->assertSame('danger', $notification['status']);
     }
 
     public function test_commission_and_payment_pages_show_csv_import(): void

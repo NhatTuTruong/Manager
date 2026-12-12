@@ -48,7 +48,7 @@ class CommissionCsvService
     }
 
     /**
-     * @return array{imported: int, skipped: int, errors: list<array{line: int, message: string}>, rows: int, valid: int, invalid: int, duplicates: int}
+     * @return array{imported: int, skipped: int, errors: list<array{line: int, message: string}>, rows: int, valid: int, invalid: int, duplicates: int, blocked?: bool, note?: string}
      */
     public function importFromPath(string $path): array
     {
@@ -65,6 +65,9 @@ class CommissionCsvService
         $duplicates = 0;
         $rowCount = 0;
         $errors = [];
+        $blocked = false;
+        $pending = [];
+        $months = app(FinanceMonthService::class);
 
         foreach ($rows as $index => $row) {
             $line = $index + 2;
@@ -101,6 +104,16 @@ class CommissionCsvService
                 continue;
             }
 
+            $closedMonth = $months->firstClosed([$date->format('Y-m')]);
+
+            if ($closedMonth !== null) {
+                $skipped++;
+                $errors[] = ['line' => $line, 'message' => $months->importClosedMessage($closedMonth)];
+                $blocked = true;
+
+                continue;
+            }
+
             $store = StoreLookup::find($storeName);
 
             if (! $store) {
@@ -131,15 +144,39 @@ class CommissionCsvService
             ];
 
             $existing = $this->findExisting($store->id, $codes);
+            $lockedExisting = $months->firstClosed($this->existingCommissionMonths($existing));
+
+            if ($lockedExisting !== null) {
+                $skipped++;
+                $errors[] = ['line' => $line, 'message' => $months->importClosedMessage($lockedExisting)];
+                $blocked = true;
+
+                continue;
+            }
+
+            $pending[] = [
+                'existing' => $existing,
+                'store_id' => $store->id,
+                'codes' => $codes,
+                'attributes' => $attributes,
+            ];
+        }
+
+        if ($blocked) {
+            return $months->blockedImportResult($rowCount, $errors);
+        }
+
+        foreach ($pending as $item) {
+            $existing = $item['existing'] ?? $this->findExisting($item['store_id'], $item['codes']);
 
             if ($existing) {
                 $duplicates++;
-                $existing->fill($attributes)->save();
+                $existing->fill($item['attributes'])->save();
             } else {
                 Commission::query()->create([
-                    'store_id' => $store->id,
-                    'order_reference' => $codes === [] ? null : $codes,
-                    ...$attributes,
+                    'store_id' => $item['store_id'],
+                    'order_reference' => $item['codes'] === [] ? null : $item['codes'],
+                    ...$item['attributes'],
                 ]);
             }
 
@@ -251,6 +288,28 @@ class CommissionCsvService
         $currency = strtoupper(trim($value));
 
         return $currency === '' ? 'USD' : $currency;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function existingCommissionMonths(?Commission $existing): array
+    {
+        if (! $existing) {
+            return [];
+        }
+
+        $months = [];
+
+        if ($existing->occurred_on) {
+            $months[] = $existing->occurred_on->format('Y-m');
+        }
+
+        if (filled($existing->period_month)) {
+            $months[] = substr((string) $existing->period_month, 0, 7);
+        }
+
+        return $months;
     }
 
     /**
