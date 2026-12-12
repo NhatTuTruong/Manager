@@ -196,7 +196,8 @@ class StoreResource extends Resource
                         ->columnSpanFull(),
                     Toggle::make('auto_reminder_enabled')
                         ->label('Tự động gửi email nhắc')
-                        ->helperText('Gửi đúng ngày nhắc mỗi tháng. Không dựa vào Ngày thanh toán dự kiến hay Ngày thanh toán gần nhất.')
+                        ->default(true)
+                        ->helperText('Bật sẵn khi tạo Store. Gửi đúng ngày nhắc mỗi tháng, tới email đối tác. Thiếu email đối tác hoặc chưa có ngày nhắc thì không gửi.')
                         ->columnSpanFull(),
                     TextInput::make('reminder_day_1')
                         ->label('Ngày nhắc lần 1')
@@ -279,7 +280,7 @@ class StoreResource extends Resource
                     DeleteBulkAction::make()->visible(fn (): bool => static::userCanManageData()),
                 ]),
             ])
-            ->defaultSort('name');
+            ->defaultSort('created_at', 'desc');
     }
 
     public static function remindAction(): Action

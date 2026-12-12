@@ -129,7 +129,55 @@ class SendPaymentRemindersCommandTest extends TestCase
         Livewire::test(CreateStore::class)
             ->assertFormFieldExists('reminder_day_1')
             ->assertFormFieldExists('reminder_day_2')
-            ->assertFormFieldExists('reminder_day_3');
+            ->assertFormFieldExists('reminder_day_3')
+            ->assertFormSet(['auto_reminder_enabled' => true]);
+    }
+
+    public function test_automatic_reminder_skips_a_store_without_a_partner_email(): void
+    {
+        Mail::fake();
+
+        Store::query()->update(['auto_reminder_enabled' => false]);
+        AppSetting::query()->update([
+            'auto_reminders_enabled' => true,
+            'reminder_send_time' => now()->format('H:i:s'),
+        ]);
+
+        $owner = User::query()->where('email', 'admin@affmanager.test')->firstOrFail();
+        $store = $this->dueReminderStore($owner);
+        $store->update([
+            'registration_email' => null,
+            'login_email' => 'login@brand.test',
+        ]);
+        $this->connectGmail($store);
+
+        $this->artisan('aff:send-reminders')->assertSuccessful();
+
+        $this->assertSame(0, EmailLog::query()->where('store_id', $store->id)->count());
+    }
+
+    public function test_automatic_reminder_skips_a_store_without_a_reminder_day(): void
+    {
+        Mail::fake();
+
+        Store::query()->update(['auto_reminder_enabled' => false]);
+        AppSetting::query()->update([
+            'auto_reminders_enabled' => true,
+            'reminder_send_time' => now()->format('H:i:s'),
+        ]);
+
+        $owner = User::query()->where('email', 'admin@affmanager.test')->firstOrFail();
+        $store = $this->dueReminderStore($owner);
+        $store->update([
+            'reminder_day_1' => null,
+            'reminder_day_2' => null,
+            'reminder_day_3' => null,
+        ]);
+        $this->connectGmail($store);
+
+        $this->artisan('aff:send-reminders')->assertSuccessful();
+
+        $this->assertSame(0, EmailLog::query()->where('store_id', $store->id)->count());
     }
 
     private function dueReminderStore(User $owner, bool $fullyPaid = false): Store

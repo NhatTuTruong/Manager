@@ -180,6 +180,13 @@ class PaymentReminderService
         return $this->outstandingBalanceUsd($store) <= 0;
     }
 
+    /** Automatic mail goes only to the partner address, and only after a reminder day is set. */
+    public function canSendAutomaticReminder(Store $store): bool
+    {
+        return filled($store->registration_email)
+            && (filled($store->reminder_day_1) || filled($store->reminder_day_2) || filled($store->reminder_day_3));
+    }
+
     public function canSendAutomaticReminders(User $user, Store $store): bool
     {
         if ($user->employment_status === EmploymentStatus::Resigned) {

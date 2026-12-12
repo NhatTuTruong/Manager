@@ -44,4 +44,19 @@ class StoreCreatedAtColumnTest extends TestCase
             ->assertSee('15/03/2026')
             ->assertTableColumnFormattedStateSet('created_at', '15/03/2026', $store);
     }
+
+    public function test_store_list_defaults_to_newest_created_first(): void
+    {
+        $this->seed();
+        $this->actingAs(User::query()->where('email', 'admin@affmanager.test')->firstOrFail());
+
+        $older = Store::query()->create(['name' => 'Store Cu']);
+        $older->forceFill(['created_at' => '2026-01-02 08:00:00'])->save();
+        $newer = Store::query()->create(['name' => 'Store Moi']);
+        $newer->forceFill(['created_at' => '2026-06-01 08:00:00'])->save();
+
+        $ids = Livewire::test(ListStores::class)->instance()->getTableRecords()->pluck('id')->all();
+
+        $this->assertLessThan(array_search($older->id, $ids, true), array_search($newer->id, $ids, true));
+    }
 }

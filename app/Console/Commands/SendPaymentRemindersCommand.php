@@ -56,7 +56,7 @@ class SendPaymentRemindersCommand extends Command
                     ->orWhere('reminder_day_3', $today);
             })
             ->each(function (Store $store) use ($reminders, &$sent): void {
-                if ($reminders->shouldPauseAutomaticReminders($store)) {
+                if (! $reminders->canSendAutomaticReminder($store) || $reminders->shouldPauseAutomaticReminders($store)) {
                     return;
                 }
 
