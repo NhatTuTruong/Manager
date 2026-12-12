@@ -64,7 +64,7 @@ class AdCostResource extends Resource
     {
         return $schema->components([
             Section::make()->columns(2)->schema([
-                Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload()->required(),
+                Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->required(),
                 Select::make('google_ads_campaign_id')->label('Campaign')->relationship('campaign', 'name')->searchable()->preload(),
                 DatePicker::make('period_date')->label('Ngày')->required()->native(false)->displayFormat('d/m/Y')->default(now())
                     ->rule(fn (): Closure => app(FinanceMonthService::class)->closedMonthRule(
@@ -104,7 +104,7 @@ class AdCostResource extends Resource
                 TextColumn::make('source')->label('Nguồn')->badge(),
             ])
             ->filters([
-                SelectFilter::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload(),
+                SelectFilter::make('store_id')->label('Store')->relationship('store', 'name')->searchable(),
                 SelectFilter::make('google_ads_account_id')
                     ->label('Tài khoản Google Ads')
                     ->options(fn (): array => GoogleAdsAccount::query()->orderBy('name')->pluck('name', 'id')->all())

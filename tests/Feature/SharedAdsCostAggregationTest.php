@@ -67,5 +67,8 @@ class SharedAdsCostAggregationTest extends TestCase
             'currency' => 'USD',
         ]);
         $this->assertSame(125.0, app(StoreMetricsService::class)->forStore($store)['ads_usd']);
+        $bulk = app(StoreMetricsService::class)->forAllStores()->first(fn (array $row): bool => $row['store']->is($store));
+        $this->assertSame(125.0, $bulk['ads_usd']);
+        $this->assertSame(10, $bulk['clicks']);
     }
 }

@@ -52,10 +52,16 @@ class CreateStoreAssignment extends Page
                     ->required(),
                 Select::make('store_ids')
                     ->label('Các Store')
-                    ->options(fn (): array => Store::query()->orderBy('name')->pluck('name', 'id')->all())
                     ->searchable()
                     ->multiple()
                     ->required()
+                    ->getSearchResultsUsing(fn (string $search): array => Store::query()
+                        ->where('name', 'like', "%{$search}%")
+                        ->orderBy('name')
+                        ->limit(50)
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->getOptionLabelsUsing(fn (array $values): array => Store::query()->whereIn('id', $values)->pluck('name', 'id')->all())
                     ->helperText('Chọn nhiều Store để giao cùng lúc cho nhân viên.'),
                 DatePicker::make('assigned_at')->label('Ngày giao')->native(false)->displayFormat('d/m/Y')->default(now()),
                 Select::make('is_active')

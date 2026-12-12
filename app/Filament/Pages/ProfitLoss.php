@@ -248,7 +248,13 @@ class ProfitLoss extends Page implements HasTable
                 SelectFilter::make('store')
                     ->label('Store')
                     ->searchable()
-                    ->options(fn (): array => Store::query()->orderBy('name')->pluck('name', 'id')->all())
+                    ->getSearchResultsUsing(fn (string $search): array => Store::query()
+                        ->where('name', 'like', "%{$search}%")
+                        ->orderBy('name')
+                        ->limit(50)
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->getOptionLabelUsing(fn (mixed $value): ?string => Store::query()->whereKey($value)->value('name'))
                     ->query(fn (Builder $query, array $data): Builder => $query->when(
                         filled($data['value'] ?? null),
                         fn (Builder $query): Builder => $query->whereKey($data['value']),

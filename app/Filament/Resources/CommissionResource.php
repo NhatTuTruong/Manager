@@ -66,7 +66,7 @@ class CommissionResource extends Resource
     {
         return $schema->components([
             Section::make()->columns(2)->schema([
-                Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload()->required()->live()
+                Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->required()->live()
                     ->afterStateUpdated(function (mixed $state, Set $set): void {
                         $set('currency', Currency::codeFromStore($state));
                     }),
@@ -103,7 +103,7 @@ class CommissionResource extends Resource
                 TextColumn::make('order_reference')->label('Mã đơn')->badge()->separator(',')->toggleable(),
             ])
             ->filters([
-                SelectFilter::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload(),
+                SelectFilter::make('store_id')->label('Store')->relationship('store', 'name')->searchable(),
                 SelectFilter::make('status')->label('Trạng thái')->options(CommissionStatus::class),
             ])
             ->defaultSort('occurred_on', 'desc')

@@ -71,7 +71,6 @@ class StoreAssignmentResource extends Resource
                     ->label('Store')
                     ->relationship('store', 'name')
                     ->searchable()
-                    ->preload()
                     ->required(),
                 DatePicker::make('assigned_at')->label('Ngày giao')->native(false)->displayFormat('d/m/Y')->default(now()),
                 DatePicker::make('handed_over_at')->label('Ngày bàn giao')->native(false)->displayFormat('d/m/Y'),
@@ -110,7 +109,7 @@ class StoreAssignmentResource extends Resource
                     ->placeholder('—'),
             ])
             ->filters([
-                SelectFilter::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload(),
+                SelectFilter::make('store_id')->label('Store')->relationship('store', 'name')->searchable(),
             ])
             ->recordActions([
                 EditAction::make()->visible(fn (): bool => static::manager()),

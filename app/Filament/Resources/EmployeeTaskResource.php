@@ -25,6 +25,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -69,14 +70,23 @@ class EmployeeTaskResource extends Resource
                     ->disabled(fn (): bool => ! static::manager()),
                 Select::make('store_ids')
                     ->label('Store liên quan')
-                    ->options(fn ($get): array => ($ids = ($get('assignee_user_id')
-                        ? Tenancy::assignedStoreIds((int) $get('assignee_user_id'))
-                        : Tenancy::assignedStoreIds())) === null
-                        ? Store::query()->orderBy('name')->pluck('name', 'id')->all()
-                        : Store::query()->whereIn('id', $ids === [] ? [-1] : $ids)->orderBy('name')->pluck('name', 'id')->all())
                     ->searchable()
                     ->multiple()
-                    ->preload()
+                    ->getSearchResultsUsing(function (string $search, Get $get): array {
+                        $assignee = $get('assignee_user_id');
+                        $ids = filled($assignee)
+                            ? Tenancy::assignedStoreIds((int) $assignee)
+                            : Tenancy::assignedStoreIds();
+
+                        return Store::query()
+                            ->when($ids !== null, fn (Builder $query) => $query->whereIn('id', $ids === [] ? [-1] : $ids))
+                            ->where('name', 'like', "%{$search}%")
+                            ->orderBy('name')
+                            ->limit(50)
+                            ->pluck('name', 'id')
+                            ->all();
+                    })
+                    ->getOptionLabelsUsing(fn (array $values): array => Store::query()->whereIn('id', $values)->pluck('name', 'id')->all())
                     ->helperText('Chọn nhiều Store cho 1 công việc.')
                     ->afterStateHydrated(function (Select $component, $state, ?EmployeeTask $record): void {
                         if ($record?->exists) {

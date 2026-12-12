@@ -64,7 +64,7 @@ class PaymentResource extends Resource
             ->columns(['default' => 1, 'lg' => 2])
             ->components([
                 Section::make('Thông tin thanh toán')->columns(2)->schema([
-                    Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload()->required()->live()
+                    Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->required()->live()
                         ->afterStateUpdated(function (mixed $state, Set $set, mixed $livewire): void {
                             $set('currency', Currency::codeFromStore($state));
 
@@ -125,7 +125,7 @@ class PaymentResource extends Resource
                 TextColumn::make('reference')->label('Mã tham chiếu'),
             ])
             ->filters([
-                SelectFilter::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload(),
+                SelectFilter::make('store_id')->label('Store')->relationship('store', 'name')->searchable(),
                 SelectFilter::make('method')->label('Phương thức')->options(PaymentMethod::class),
             ])
             ->defaultSort('paid_on', 'desc')

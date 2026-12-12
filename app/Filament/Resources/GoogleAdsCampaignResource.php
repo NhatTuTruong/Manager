@@ -57,7 +57,7 @@ class GoogleAdsCampaignResource extends Resource
                     ->columns(2)
                     ->schema([
                         Select::make('google_ads_account_id')->label('Tài khoản Google Ads')->relationship('account', 'name')->required()->preload(),
-                        Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload(),
+                        Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable(),
                         TextInput::make('name')->label('Tên Campaign')->required(),
                         TextInput::make('external_campaign_id')->label('Campaign ID'),
                         Select::make('status')->label('Trạng thái')->options([

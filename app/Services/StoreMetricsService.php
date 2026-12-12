@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\DB;
 
 class StoreMetricsService
 {
+    /** @var array<int, array{type: string, color: string, title: string, store: Store}>|null */
+    private ?array $cachedAlerts = null;
+
     /**
      * @return array{
      *     commissions_usd: float,
@@ -114,17 +117,33 @@ class StoreMetricsService
      */
     public function forAllStores(?Carbon $from = null, ?Carbon $to = null, ?array $storeIds = null): Collection
     {
-        return Store::query()
+        $stores = Store::query()
             ->with('network')
             ->when($storeIds !== null, fn ($query) => $query->whereKey($storeIds))
             ->orderBy('name')
-            ->get()
-            ->map(function (Store $store) use ($from, $to) {
-                return [
-                    'store' => $store,
-                    ...$this->forStore($store, $from, $to),
-                ];
-            });
+            ->get();
+
+        if ($stores->isEmpty()) {
+            return collect();
+        }
+
+        $ids = $stores->map(fn (Store $store): int => (int) $store->getKey())->all();
+        $commissions = $this->commissionTotalsByStore($ids, $from, $to);
+        $payments = $this->paymentTotalsByStore($ids, $from, $to);
+        $ads = $this->adTotalsByStore($ids, $from, $to);
+
+        return $stores->map(function (Store $store) use ($commissions, $payments, $ads): array {
+            $id = (int) $store->getKey();
+
+            return [
+                'store' => $store,
+                ...$this->metricsFromTotals(
+                    $commissions[$id] ?? [],
+                    (float) ($payments[$id] ?? 0),
+                    $ads[$id] ?? [],
+                ),
+            ];
+        });
     }
 
     /**
@@ -303,6 +322,14 @@ class StoreMetricsService
      */
     public function alerts(): array
     {
+        return $this->cachedAlerts ??= $this->buildAlerts();
+    }
+
+    /**
+     * @return array<int, array{type: string, color: string, title: string, store: Store}>
+     */
+    private function buildAlerts(): array
+    {
         $settings = AppSetting::current();
         $items = [];
 
@@ -396,6 +423,139 @@ class StoreMetricsService
         });
 
         return $items;
+    }
+
+    /**
+     * @param  list<int>  $storeIds
+     * @return array<int, array{commissions_usd: float, pending_usd: float, approved_usd: float, paid_commissions_usd: float, recognized_usd: float}>
+     */
+    private function commissionTotalsByStore(array $storeIds, ?Carbon $from, ?Carbon $to): array
+    {
+        $rejected = CommissionStatus::Rejected->value;
+        $pending = CommissionStatus::Pending->value;
+        $approved = CommissionStatus::Approved->value;
+        $processing = CommissionStatus::Processing->value;
+        $paid = CommissionStatus::Paid->value;
+
+        return Commission::query()
+            ->whereIn('store_id', $storeIds)
+            ->when($from, fn (Builder $query) => $query->whereDate('occurred_on', '>=', $from))
+            ->when($to, fn (Builder $query) => $query->whereDate('occurred_on', '<=', $to))
+            ->groupBy('store_id')
+            ->select('store_id')
+            ->selectRaw('SUM(CASE WHEN status != ? THEN amount_usd ELSE 0 END) as commissions_usd', [$rejected])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN amount_usd ELSE 0 END) as pending_usd', [$pending])
+            ->selectRaw('SUM(CASE WHEN status IN (?, ?) THEN amount_usd ELSE 0 END) as approved_usd', [$approved, $processing])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN amount_usd ELSE 0 END) as paid_commissions_usd', [$paid])
+            ->selectRaw('SUM(CASE WHEN status IN (?, ?) THEN amount_usd ELSE 0 END) as recognized_usd', [$approved, $paid])
+            ->get()
+            ->mapWithKeys(fn (Commission $row): array => [(int) $row->store_id => [
+                'commissions_usd' => (float) $row->commissions_usd,
+                'pending_usd' => (float) $row->pending_usd,
+                'approved_usd' => (float) $row->approved_usd,
+                'paid_commissions_usd' => (float) $row->paid_commissions_usd,
+                'recognized_usd' => (float) $row->recognized_usd,
+            ]])
+            ->all();
+    }
+
+    /**
+     * @param  list<int>  $storeIds
+     * @return array<int, float>
+     */
+    private function paymentTotalsByStore(array $storeIds, ?Carbon $from, ?Carbon $to): array
+    {
+        return PaymentPeriod::query()
+            ->join('payments', 'payments.id', '=', 'payment_periods.payment_id')
+            ->whereIn('payments.store_id', $storeIds)
+            ->whereNull('payments.deleted_at')
+            ->whereNull('payment_periods.deleted_at')
+            ->when($from, fn (Builder $query) => $query->whereDate('payment_periods.period_month', '>=', $from->copy()->startOfMonth()))
+            ->when($to, fn (Builder $query) => $query->whereDate('payment_periods.period_month', '<=', $to))
+            ->groupBy('payments.store_id')
+            ->selectRaw('payments.store_id as store_id, SUM(payment_periods.amount_usd) as payments_usd')
+            ->get()
+            ->mapWithKeys(fn (PaymentPeriod $row): array => [(int) $row->store_id => (float) $row->payments_usd])
+            ->all();
+    }
+
+    /**
+     * @param  list<int>  $storeIds
+     * @return array<int, array{ads_usd: float, clicks: int, impressions: int, conversions: int}>
+     */
+    private function adTotalsByStore(array $storeIds, ?Carbon $from, ?Carbon $to): array
+    {
+        return AdCost::query()
+            ->withoutDuplicateConnections()
+            ->whereIn('ad_costs.store_id', $storeIds)
+            ->when($from, fn (Builder $query) => $query->whereDate('ad_costs.period_date', '>=', $from))
+            ->when($to, fn (Builder $query) => $query->whereDate('ad_costs.period_date', '<=', $to))
+            ->groupBy('ad_costs.store_id')
+            ->selectRaw('ad_costs.store_id as store_id, SUM(ad_costs.cost_usd) as ads_usd, SUM(ad_costs.clicks) as clicks, SUM(ad_costs.impressions) as impressions, SUM(ad_costs.conversions) as conversions')
+            ->get()
+            ->mapWithKeys(fn (AdCost $row): array => [(int) $row->store_id => [
+                'ads_usd' => (float) $row->ads_usd,
+                'clicks' => (int) $row->clicks,
+                'impressions' => (int) $row->impressions,
+                'conversions' => (int) $row->conversions,
+            ]])
+            ->all();
+    }
+
+    /**
+     * @param  array{commissions_usd?: float, pending_usd?: float, approved_usd?: float, paid_commissions_usd?: float, recognized_usd?: float}  $commissions
+     * @param  array{ads_usd?: float, clicks?: int, impressions?: int, conversions?: int}  $ads
+     * @return array{
+     *     commissions_usd: float,
+     *     pending_usd: float,
+     *     approved_usd: float,
+     *     paid_commissions_usd: float,
+     *     payments_usd: float,
+     *     unpaid_usd: float,
+     *     ads_usd: float,
+     *     clicks: int,
+     *     impressions: int,
+     *     conversions: int,
+     *     estimated_profit: float,
+     *     recognized_profit: float,
+     *     actual_profit: float,
+     *     estimated_roi: float|null,
+     *     recognized_roi: float|null,
+     *     actual_roi: float|null,
+     *     avg_cpc: float|null,
+     *     commission_ads_ratio: float|null
+     * }
+     */
+    private function metricsFromTotals(array $commissions, float $payments, array $ads): array
+    {
+        $commissionTotal = (float) ($commissions['commissions_usd'] ?? 0);
+        $recognized = (float) ($commissions['recognized_usd'] ?? 0);
+        $adSpend = (float) ($ads['ads_usd'] ?? 0);
+        $clicks = (int) ($ads['clicks'] ?? 0);
+        $estimatedProfit = $commissionTotal - $adSpend;
+        $recognizedProfit = $recognized - $adSpend;
+        $actualProfit = $payments - $adSpend;
+
+        return [
+            'commissions_usd' => $commissionTotal,
+            'pending_usd' => (float) ($commissions['pending_usd'] ?? 0),
+            'approved_usd' => (float) ($commissions['approved_usd'] ?? 0),
+            'paid_commissions_usd' => (float) ($commissions['paid_commissions_usd'] ?? 0),
+            'payments_usd' => $payments,
+            'unpaid_usd' => round($commissionTotal - $payments, 2),
+            'ads_usd' => $adSpend,
+            'clicks' => $clicks,
+            'impressions' => (int) ($ads['impressions'] ?? 0),
+            'conversions' => (int) ($ads['conversions'] ?? 0),
+            'estimated_profit' => round($estimatedProfit, 2),
+            'recognized_profit' => round($recognizedProfit, 2),
+            'actual_profit' => round($actualProfit, 2),
+            'estimated_roi' => $adSpend > 0 ? round(($estimatedProfit / $adSpend) * 100, 2) : null,
+            'recognized_roi' => $adSpend > 0 ? round(($recognizedProfit / $adSpend) * 100, 2) : null,
+            'actual_roi' => $adSpend > 0 ? round(($actualProfit / $adSpend) * 100, 2) : null,
+            'avg_cpc' => $clicks > 0 && $adSpend > 0 ? round($adSpend / $clicks, 4) : null,
+            'commission_ads_ratio' => $adSpend > 0 ? round($commissionTotal / $adSpend, 4) : ($commissionTotal > 0 ? INF : null),
+        ];
     }
 
     /**
