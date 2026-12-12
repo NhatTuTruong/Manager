@@ -113,7 +113,7 @@ class AdCostArchiveService
         return DB::transaction(function () use ($campaignId, $date, $attributes, $userId): string {
             $month = substr($date, 0, 7);
 
-            if ($this->lockMonth($month, $userId)->closed_at !== null) {
+            if (app(FinanceMonthService::class)->isClosed($month) || $this->lockMonth($month, $userId)->closed_at !== null) {
                 return 'closed';
             }
 

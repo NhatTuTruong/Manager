@@ -6,7 +6,10 @@ use App\Enums\AdCostSource;
 use App\Filament\Concerns\ChecksDataManagement;
 use App\Filament\Resources\AdCostResource;
 use App\Models\AdCost;
+use App\Services\AdCostArchiveService;
+use App\Services\FinanceMonthService;
 use App\Support\Money;
+use Closure;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -29,7 +32,10 @@ class AdCostsRelationManager extends RelationManager
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-            DatePicker::make('period_date')->label('Ngày')->required()->native(false)->displayFormat('d/m/Y')->default(now()),
+            DatePicker::make('period_date')->label('Ngày')->required()->native(false)->displayFormat('d/m/Y')->default(now())
+                ->rule(fn (): Closure => app(FinanceMonthService::class)->closedMonthRule(
+                    fn (string $month): bool => app(AdCostArchiveService::class)->isClosed($month),
+                )),
             TextInput::make('cost')->label('Chi phí')->numeric()->required()->prefix('$'),
             Select::make('currency')->label('Tiền tệ')->options(['USD' => 'USD', 'EUR' => 'EUR'])->default('USD'),
             Select::make('source')->label('Nguồn')->options(AdCostSource::class)->default(AdCostSource::Manual),

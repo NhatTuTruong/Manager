@@ -4,8 +4,11 @@ namespace App\Filament\Pages;
 
 use App\Enums\NavGroup;
 use App\Filament\Concerns\ChecksSidebarPermission;
+use App\Filament\Concerns\ClosesFinanceMonths;
 use App\Models\AffiliateNetwork;
+use App\Models\AppSetting;
 use App\Models\Store;
+use App\Services\FinanceMonthService;
 use App\Services\StoreMetricsService;
 use App\Support\CsvDownload;
 use App\Support\Money;
@@ -13,12 +16,14 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Collection;
 use Livewire\Attributes\Url;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class Reports extends Page
 {
     use ChecksSidebarPermission;
+    use ClosesFinanceMonths;
 
     protected static ?string $permissionKey = 'reports';
 
@@ -40,8 +45,18 @@ class Reports extends Page
     #[Url(except: '')]
     public ?string $networkId = null;
 
+    #[Url(except: 1)]
+    public int $storePage = 1;
+
+    public function updatedStoreId(): void
+    {
+        $this->storePage = 1;
+    }
+
     public function updatedNetworkId(): void
     {
+        $this->storePage = 1;
+
         if (blank($this->storeId)) {
             return;
         }
@@ -56,9 +71,15 @@ class Reports extends Page
         }
     }
 
+    public function gotoStorePage(int $page): void
+    {
+        $this->storePage = max(1, $page);
+    }
+
     protected function getHeaderActions(): array
     {
         return [
+            ...$this->financeMonthActions(),
             Action::make('export')
                 ->label('Xuất CSV')
                 ->icon(Heroicon::OutlinedArrowDownTray)
@@ -142,6 +163,7 @@ class Reports extends Page
             ->values();
         $storeAds = (float) $stores->sum('ads_usd');
         $storeProfit = (float) $stores->sum('estimated_profit');
+        $storeDetail = $this->storeDetailPage($stores);
 
         return [
             'storeOptions' => Store::query()
@@ -158,6 +180,10 @@ class Reports extends Page
                 'profit' => round((float) collect($monthly)->sum('profit'), 2),
             ],
             'stores' => $stores,
+            'storeRows' => $storeDetail['rows'],
+            'storePage' => $storeDetail['page'],
+            'storeLastPage' => $storeDetail['lastPage'],
+            'storePageNumbers' => $storeDetail['numbers'],
             'storeTotals' => [
                 'commissions_usd' => round((float) $stores->sum('commissions_usd'), 2),
                 'payments_usd' => round((float) $stores->sum('payments_usd'), 2),
@@ -166,6 +192,7 @@ class Reports extends Page
                 'estimated_profit' => round($storeProfit, 2),
                 'estimated_roi' => $storeAds > 0 ? round(($storeProfit / $storeAds) * 100, 2) : null,
             ],
+            'closedMonths' => app(FinanceMonthService::class)->closedMonthList(),
         ];
     }
 
@@ -184,5 +211,28 @@ class Reports extends Page
             ->pluck('id')
             ->map(fn (mixed $id): int => (int) $id)
             ->all();
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $stores
+     * @return array{rows: Collection<int, array<string, mixed>>, page: int, lastPage: int, numbers: list<int>}
+     */
+    private function storeDetailPage(Collection $stores): array
+    {
+        $perPage = request()->cookie('aff_viewport') === 'mobile'
+            ? 20
+            : AppSetting::tableRecordsPerPage();
+        $lastPage = max(1, (int) ceil($stores->count() / $perPage));
+        $page = min(max(1, $this->storePage), $lastPage);
+        $start = max(1, $page - 2);
+        $end = min($lastPage, $start + 4);
+        $start = max(1, $end - 4);
+
+        return [
+            'rows' => $stores->forPage($page, $perPage)->values(),
+            'page' => $page,
+            'lastPage' => $lastPage,
+            'numbers' => $lastPage > 1 ? range($start, $end) : [],
+        ];
     }
 }

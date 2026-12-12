@@ -6,6 +6,7 @@ use App\Enums\PaymentMethod;
 use App\Models\Concerns\BelongsToOwner;
 use App\Models\Concerns\CascadesSoftDelete;
 use App\Services\CurrencyConverter;
+use App\Services\FinanceMonthService;
 use App\Services\PaymentCommissionAllocator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -42,10 +43,13 @@ class Payment extends Model
     protected static function booted(): void
     {
         static::deleting(function (Payment $payment): void {
+            $payment->guardClosedMonths();
             app(PaymentCommissionAllocator::class)->releaseAll($payment);
         });
 
         static::saving(function (Payment $payment): void {
+            $payment->guardClosedMonths();
+
             if ($payment->amount === null) {
                 return;
             }
@@ -90,6 +94,52 @@ class Payment extends Model
     public function commissions(): HasMany
     {
         return $this->hasMany(Commission::class);
+    }
+
+    public function isMonthClosed(): bool
+    {
+        $service = app(FinanceMonthService::class);
+
+        foreach ($this->touchedMonths() as $month) {
+            if ($service->isClosed($month)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function guardClosedMonths(): void
+    {
+        $service = app(FinanceMonthService::class);
+
+        foreach ($this->touchedMonths() as $month) {
+            $service->assertOpen($month, 'paid_on');
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function touchedMonths(): array
+    {
+        $months = [];
+
+        foreach ([$this->paid_on, $this->getOriginal('paid_on')] as $date) {
+            if ($date) {
+                $months[] = Carbon::parse($date)->format('Y-m');
+            }
+        }
+
+        if ($this->exists) {
+            foreach ($this->periods()->pluck('period_month') as $month) {
+                if ($month) {
+                    $months[] = Carbon::parse($month)->format('Y-m');
+                }
+            }
+        }
+
+        return array_values(array_unique($months));
     }
 
     /**

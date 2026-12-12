@@ -5,12 +5,14 @@ namespace App\Models;
 use App\Enums\CommissionStatus;
 use App\Models\Concerns\BelongsToOwner;
 use App\Services\CurrencyConverter;
+use App\Services\FinanceMonthService;
 use App\Services\PaymentCommissionAllocator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Expression;
+use Illuminate\Support\Carbon;
 
 class Commission extends Model
 {
@@ -46,6 +48,8 @@ class Commission extends Model
     protected static function booted(): void
     {
         static::saving(function (Commission $commission): void {
+            $commission->guardClosedMonths();
+
             if ($commission->occurred_on && blank($commission->period_month)) {
                 $commission->period_month = $commission->occurred_on->format('Y-m');
             }
@@ -77,6 +81,10 @@ class Commission extends Model
 
             app(PaymentCommissionAllocator::class)->reconcileAfterDelete($commission);
         });
+
+        static::deleting(function (Commission $commission): void {
+            $commission->guardClosedMonths();
+        });
     }
 
     public function store(): BelongsTo
@@ -87,6 +95,58 @@ class Commission extends Model
     public function payment(): BelongsTo
     {
         return $this->belongsTo(Payment::class);
+    }
+
+    public function isMonthClosed(): bool
+    {
+        $service = app(FinanceMonthService::class);
+
+        foreach ($this->touchedMonths() as $month) {
+            if ($service->isClosed($month)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function guardClosedMonths(): void
+    {
+        $service = app(FinanceMonthService::class);
+
+        foreach ($this->touchedMonths() as $month) {
+            $service->assertOpen($month, 'occurred_on');
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function touchedMonths(): array
+    {
+        $months = [];
+
+        if ($this->occurred_on) {
+            $months[] = $this->occurred_on->format('Y-m');
+        }
+
+        if (filled($this->period_month)) {
+            $months[] = substr((string) $this->period_month, 0, 7);
+        }
+
+        $originalDate = $this->getOriginal('occurred_on');
+
+        if ($originalDate) {
+            $months[] = Carbon::parse($originalDate)->format('Y-m');
+        }
+
+        $originalMonth = $this->getOriginal('period_month');
+
+        if (filled($originalMonth)) {
+            $months[] = substr((string) $originalMonth, 0, 7);
+        }
+
+        return array_values(array_unique($months));
     }
 
     /**

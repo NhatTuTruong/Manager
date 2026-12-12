@@ -949,6 +949,35 @@ a.fi-btn.fi-color-danger:not(.fi-outlined):is(:hover, :focus-visible) .fi-icon {
     border-top: 1px solid #e2e8f0;
 }
 
+.aff-report-pager {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    justify-content: flex-end;
+    padding: 0.85rem 1.1rem 1rem;
+}
+
+.aff-report-pager button {
+    min-width: 2rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.45rem;
+    background: #fff;
+    color: #0f172a;
+    padding: 0.3rem 0.6rem;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.aff-report-pager button.is-current {
+    border-color: #4f46e5;
+    background: #eef2ff;
+}
+
+.aff-report-pager button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
 @media (max-width: 900px) {
     .aff-report-grid {
         grid-template-columns: 1fr 1fr;

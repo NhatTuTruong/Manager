@@ -9,6 +9,7 @@ use App\Filament\Resources\PaymentResource\Pages;
 use App\Models\Currency;
 use App\Models\Payment;
 use App\Models\PaymentPeriod;
+use App\Services\FinanceMonthService;
 use App\Support\DisplayCurrency;
 use App\Support\Money;
 use App\Support\PaymentCommissionBalance;
@@ -71,7 +72,8 @@ class PaymentResource extends Resource
                                 $livewire->refreshPaymentCommissionSelection(storeChanged: true);
                             }
                         }),
-                    DatePicker::make('paid_on')->label('Ngày nhận')->required()->native(false)->displayFormat('d/m/Y')->default(now()),
+                    DatePicker::make('paid_on')->label('Ngày nhận')->required()->native(false)->displayFormat('d/m/Y')->default(now())
+                        ->rule(fn (): Closure => app(FinanceMonthService::class)->closedMonthRule()),
                     Select::make('currency')->label('Tiền tệ')->options(Currency::STORE_OPTIONS)->default('USD')->live()
                         ->afterStateUpdated(function (mixed $livewire): void {
                             if (is_object($livewire) && method_exists($livewire, 'refreshPaymentCommissionSelection')) {
@@ -128,8 +130,13 @@ class PaymentResource extends Resource
             ])
             ->defaultSort('paid_on', 'desc')
             ->recordActions([
-                EditAction::make(),
-                DeleteAction::make()->visible(fn (): bool => static::userCanManageData()),
+                EditAction::make()
+                    ->disabled(fn (Payment $record): bool => $record->isMonthClosed())
+                    ->tooltip(fn (Payment $record): ?string => $record->isMonthClosed() ? FinanceMonthService::LOCKED_MESSAGE : null),
+                DeleteAction::make()
+                    ->disabled(fn (Payment $record): bool => $record->isMonthClosed())
+                    ->tooltip(fn (Payment $record): ?string => $record->isMonthClosed() ? FinanceMonthService::LOCKED_MESSAGE : null)
+                    ->visible(fn (): bool => static::userCanManageData()),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([DeleteBulkAction::make()->visible(fn (): bool => static::userCanManageData())]),
@@ -169,6 +176,7 @@ class PaymentResource extends Resource
                     ->options(static::monthOptions())
                     ->default($defaultMonth)
                     ->required()
+                    ->rule(fn (): Closure => app(FinanceMonthService::class)->closedMonthRule())
                     ->live()
                     ->native(false)
                     ->disableOptionsWhenSelectedInSiblingRepeaterItems()

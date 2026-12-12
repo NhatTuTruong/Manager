@@ -6,6 +6,7 @@ use App\Enums\CommissionStatus;
 use App\Enums\EvaluationStatus;
 use App\Enums\NavGroup;
 use App\Filament\Concerns\ChecksSidebarPermission;
+use App\Filament\Concerns\ClosesFinanceMonths;
 use App\Filament\Concerns\InteractsWithPeriodFilter;
 use App\Filament\Resources\StoreResource;
 use App\Models\Store;
@@ -32,6 +33,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class ProfitLoss extends Page implements HasTable
 {
     use ChecksSidebarPermission;
+    use ClosesFinanceMonths;
     use InteractsWithPeriodFilter;
     use InteractsWithTable;
 
@@ -64,6 +66,7 @@ class ProfitLoss extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
+            ...$this->financeMonthActions(),
             Action::make('export')
                 ->label('Xuất CSV')
                 ->icon(Heroicon::OutlinedArrowDownTray)

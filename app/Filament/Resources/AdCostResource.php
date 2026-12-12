@@ -11,7 +11,9 @@ use App\Filament\Resources\AdCostResource\Pages;
 use App\Models\AdCost;
 use App\Models\Currency;
 use App\Models\GoogleAdsAccount;
+use App\Services\AdCostArchiveService;
 use App\Services\CurrencyConverter;
+use App\Services\FinanceMonthService;
 use App\Support\Money;
 use App\Support\StoreNameDisplay;
 use BackedEnum;
@@ -64,7 +66,10 @@ class AdCostResource extends Resource
             Section::make()->columns(2)->schema([
                 Select::make('store_id')->label('Store')->relationship('store', 'name')->searchable()->preload()->required(),
                 Select::make('google_ads_campaign_id')->label('Campaign')->relationship('campaign', 'name')->searchable()->preload(),
-                DatePicker::make('period_date')->label('Ngày')->required()->native(false)->displayFormat('d/m/Y')->default(now()),
+                DatePicker::make('period_date')->label('Ngày')->required()->native(false)->displayFormat('d/m/Y')->default(now())
+                    ->rule(fn (): Closure => app(FinanceMonthService::class)->closedMonthRule(
+                        fn (string $month): bool => app(AdCostArchiveService::class)->isClosed($month),
+                    )),
                 Select::make('source')->label('Nguồn')->options(AdCostSource::class)->default(AdCostSource::Manual),
                 TextInput::make('cost')->label('Chi phí')->numeric()->required()->prefix('$'),
                 Select::make('currency')->label('Tiền tệ')->options(Currency::STORE_OPTIONS)->default('USD')->rule(fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {

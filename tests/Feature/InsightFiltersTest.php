@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Pages\ProfitLoss;
 use App\Filament\Pages\Reports;
 use App\Models\AffiliateNetwork;
+use App\Models\AppSetting;
 use App\Models\Store;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -70,6 +71,35 @@ class InsightFiltersTest extends TestCase
         $this->assertStringNotContainsString('Impact Store', $csv);
     }
 
+    public function test_report_store_detail_paginates_without_changing_the_export(): void
+    {
+        AppSetting::current()->update(['table_records_per_page' => 10]);
+
+        foreach (range(1, 5) as $index) {
+            Store::query()->create(['name' => 'Trang Store '.$index]);
+        }
+
+        $page = Livewire::test(Reports::class);
+        $firstIds = $this->storeIdsOn($page);
+        $this->assertCount(10, $firstIds);
+        $this->assertStringContainsString('aff-report-pager', $page->html());
+
+        $second = $page->call('gotoStorePage', 2);
+        $secondIds = $this->storeIdsOn($second);
+        $this->assertCount(1, $secondIds);
+        $this->assertSame([], array_intersect($firstIds, $secondIds));
+
+        $csv = $this->csvFrom($second->callAction('export')->assertFileDownloaded('bao-cao.csv'));
+
+        foreach ([...$firstIds, ...$secondIds] as $id) {
+            $this->assertStringContainsString(Store::query()->findOrFail($id)->name, $csv);
+        }
+
+        $page->set('storeId', (string) $firstIds[0])
+            ->assertSet('storePage', 1)
+            ->assertDontSee('aff-report-pager', false);
+    }
+
     /**
      * @return array{0: AffiliateNetwork, 1: AffiliateNetwork, 2: Store, 3: Store}
      */
@@ -87,6 +117,16 @@ class InsightFiltersTest extends TestCase
         ]);
 
         return [$impact, $cj, $impactStore, $cjStore];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function storeIdsOn(Testable $page): array
+    {
+        preg_match_all('/data-store-id="(\d+)"/', $page->html(), $matches);
+
+        return $matches[1];
     }
 
     private function csvFrom(Testable $page): string

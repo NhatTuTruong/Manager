@@ -7,9 +7,11 @@ use App\Filament\Concerns\ChecksDataManagement;
 use App\Filament\Resources\PaymentResource;
 use App\Models\Currency;
 use App\Models\Payment;
+use App\Services\FinanceMonthService;
 use App\Support\DisplayCurrency;
 use App\Support\Money;
 use App\Support\PaymentCommissionBalance;
+use Closure;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -34,7 +36,8 @@ class PaymentsRelationManager extends RelationManager
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-            DatePicker::make('paid_on')->label('Ngày nhận')->required()->native(false)->displayFormat('d/m/Y')->default(now()),
+            DatePicker::make('paid_on')->label('Ngày nhận')->required()->native(false)->displayFormat('d/m/Y')->default(now())
+                ->rule(fn (): Closure => app(FinanceMonthService::class)->closedMonthRule()),
             Select::make('currency')->label('Tiền tệ')->options(Currency::STORE_OPTIONS)->default(fn (): string => Currency::codeFromStore($this->getOwnerRecord()))->live(),
             Select::make('method')->label('Phương thức')->options(PaymentMethod::class),
             TextInput::make('reference')->label('Mã tham chiếu'),
@@ -77,6 +80,8 @@ class PaymentsRelationManager extends RelationManager
             ->recordActions([
                 EditAction::make()
                     ->visible(fn (): bool => static::userCanManageData())
+                    ->disabled(fn (Payment $record): bool => $record->isMonthClosed())
+                    ->tooltip(fn (Payment $record): ?string => $record->isMonthClosed() ? FinanceMonthService::LOCKED_MESSAGE : null)
                     ->mutateRecordDataUsing(function (array $data, Payment $record): array {
                         $data['periods'] = PaymentResource::periodFormState($record);
 
@@ -94,7 +99,10 @@ class PaymentsRelationManager extends RelationManager
 
                         return $record;
                     }),
-                DeleteAction::make()->visible(fn (): bool => static::userCanManageData()),
+                DeleteAction::make()
+                    ->visible(fn (): bool => static::userCanManageData())
+                    ->disabled(fn (Payment $record): bool => $record->isMonthClosed())
+                    ->tooltip(fn (Payment $record): ?string => $record->isMonthClosed() ? FinanceMonthService::LOCKED_MESSAGE : null),
             ]);
     }
 }

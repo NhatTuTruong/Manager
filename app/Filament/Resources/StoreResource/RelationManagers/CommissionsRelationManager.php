@@ -4,9 +4,12 @@ namespace App\Filament\Resources\StoreResource\RelationManagers;
 
 use App\Filament\Concerns\ChecksDataManagement;
 use App\Filament\Resources\CommissionResource;
+use App\Models\Commission;
 use App\Models\Currency;
+use App\Services\FinanceMonthService;
 use App\Support\DisplayCurrency;
 use App\Support\Money;
+use Closure;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -32,7 +35,8 @@ class CommissionsRelationManager extends RelationManager
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-            DatePicker::make('occurred_on')->label('Ngày phát sinh')->required()->native(false)->displayFormat('d/m/Y')->default(now()),
+            DatePicker::make('occurred_on')->label('Ngày phát sinh')->required()->native(false)->displayFormat('d/m/Y')->default(now())
+                ->rule(fn (): Closure => app(FinanceMonthService::class)->closedMonthRule()),
             TextInput::make('amount')->label('Số tiền')->numeric()->required()->prefix('$'),
             Select::make('currency')->label('Tiền tệ')->options(Currency::STORE_OPTIONS)->default(fn (): string => Currency::codeFromStore($this->getOwnerRecord())),
             ...CommissionResource::statusFormComponents(),
@@ -62,8 +66,14 @@ class CommissionsRelationManager extends RelationManager
             ->defaultSort('occurred_on', 'desc')
             ->headerActions([CreateAction::make()->visible(fn (): bool => CommissionResource::canCreate())])
             ->recordActions([
-                EditAction::make()->visible(fn (): bool => static::userCanManageData()),
-                DeleteAction::make()->visible(fn (): bool => static::userCanManageData()),
+                EditAction::make()
+                    ->visible(fn (): bool => static::userCanManageData())
+                    ->disabled(fn (Commission $record): bool => $record->isMonthClosed())
+                    ->tooltip(fn (Commission $record): ?string => $record->isMonthClosed() ? FinanceMonthService::LOCKED_MESSAGE : null),
+                DeleteAction::make()
+                    ->visible(fn (): bool => static::userCanManageData())
+                    ->disabled(fn (Commission $record): bool => $record->isMonthClosed())
+                    ->tooltip(fn (Commission $record): ?string => $record->isMonthClosed() ? FinanceMonthService::LOCKED_MESSAGE : null),
             ]);
     }
 }

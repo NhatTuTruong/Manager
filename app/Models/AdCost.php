@@ -6,6 +6,7 @@ use App\Enums\AdCostSource;
 use App\Models\Concerns\BelongsToOwner;
 use App\Services\AdCostArchiveService;
 use App\Services\CurrencyConverter;
+use App\Services\FinanceMonthService;
 use App\Support\Tenancy;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -91,8 +92,14 @@ class AdCost extends Model
 
     private static function ensureMonthIsOpen(?DateTimeInterface $date, ?int $userId): void
     {
-        if ($date && app(AdCostArchiveService::class)->isClosed($date->format('Y-m'), $userId)) {
-            throw ValidationException::withMessages(['period_date' => 'Tháng chi phí đã chốt. Hãy mở lại tháng trước khi sửa hoặc xóa.']);
+        if (! $date) {
+            return;
+        }
+
+        $month = $date->format('Y-m');
+
+        if (app(FinanceMonthService::class)->isClosed($month) || app(AdCostArchiveService::class)->isClosed($month, $userId)) {
+            throw ValidationException::withMessages(['period_date' => 'Tháng đã chốt. Hãy mở lại tháng trước khi sửa hoặc xóa.']);
         }
     }
 
@@ -153,7 +160,13 @@ class AdCost extends Model
 
     public function isMonthClosed(): bool
     {
-        return $this->period_date !== null
-            && app(AdCostArchiveService::class)->isClosed($this->period_date->format('Y-m'), $this->user_id);
+        if ($this->period_date === null) {
+            return false;
+        }
+
+        $month = $this->period_date->format('Y-m');
+
+        return app(FinanceMonthService::class)->isClosed($month)
+            || app(AdCostArchiveService::class)->isClosed($month, $this->user_id);
     }
 }

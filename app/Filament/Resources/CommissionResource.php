@@ -9,6 +9,7 @@ use App\Filament\Concerns\RestrictsDataManagement;
 use App\Filament\Resources\CommissionResource\Pages;
 use App\Models\Commission;
 use App\Models\Currency;
+use App\Services\FinanceMonthService;
 use App\Support\DisplayCurrency;
 use App\Support\Money;
 use App\Support\StoreNameDisplay;
@@ -69,7 +70,8 @@ class CommissionResource extends Resource
                     ->afterStateUpdated(function (mixed $state, Set $set): void {
                         $set('currency', Currency::codeFromStore($state));
                     }),
-                DatePicker::make('occurred_on')->label('Ngày phát sinh')->required()->native(false)->displayFormat('d/m/Y')->default(now()),
+                DatePicker::make('occurred_on')->label('Ngày phát sinh')->required()->native(false)->displayFormat('d/m/Y')->default(now())
+                    ->rule(fn (): Closure => app(FinanceMonthService::class)->closedMonthRule()),
                 TextInput::make('amount')->label('Số tiền')->numeric()->required()->prefix('$'),
                 Select::make('currency')->label('Tiền tệ')->options(Currency::STORE_OPTIONS)->default('USD'),
                 ...static::statusFormComponents(),
@@ -106,8 +108,13 @@ class CommissionResource extends Resource
             ])
             ->defaultSort('occurred_on', 'desc')
             ->recordActions([
-                EditAction::make(),
-                DeleteAction::make()->visible(fn (): bool => static::userCanManageData()),
+                EditAction::make()
+                    ->disabled(fn (Commission $record): bool => $record->isMonthClosed())
+                    ->tooltip(fn (Commission $record): ?string => $record->isMonthClosed() ? FinanceMonthService::LOCKED_MESSAGE : null),
+                DeleteAction::make()
+                    ->disabled(fn (Commission $record): bool => $record->isMonthClosed())
+                    ->tooltip(fn (Commission $record): ?string => $record->isMonthClosed() ? FinanceMonthService::LOCKED_MESSAGE : null)
+                    ->visible(fn (): bool => static::userCanManageData()),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

@@ -43,7 +43,12 @@
             <tbody>
                 @foreach ($monthly as $month => $row)
                     <tr>
-                        <td data-label="Tháng">{{ $month }}</td>
+                        <td data-label="Tháng">
+                            {{ $month }}
+                            @if (in_array($month, $closedMonths ?? [], true))
+                                <span>Đã chốt</span>
+                            @endif
+                        </td>
                         <td data-label="Hoa hồng">{{ \App\Support\Money::usd($row['commissions']) }}</td>
                         <td data-label="Chi phí Ads">{{ \App\Support\Money::usd($row['ads']) }}</td>
                         <td data-label="Đã nhận">{{ \App\Support\Money::usd($row['payments']) }}</td>
@@ -78,7 +83,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach ($stores as $row)
+                @foreach ($storeRows as $row)
                     <tr data-store-id="{{ $row['store']->id }}">
                         <td data-label="Store" @if (mb_strlen($row['store']->name) > 25) title="{{ $row['store']->name }}" @endif>{{ \App\Support\StoreNameDisplay::shorten($row['store']->name) }}</td>
                         <td data-label="Hoa hồng">{{ \App\Support\Money::usd($row['commissions_usd']) }}</td>
@@ -102,5 +107,14 @@
                 </tr>
             </tfoot>
         </table>
+        @if ($storeLastPage > 1)
+            <div class="aff-report-pager">
+                <button type="button" wire:click="gotoStorePage({{ max(1, $storePage - 1) }})" @disabled($storePage === 1)>Trước</button>
+                @foreach ($storePageNumbers as $number)
+                    <button type="button" wire:click="gotoStorePage({{ $number }})" @class(['is-current' => $number === $storePage])>{{ $number }}</button>
+                @endforeach
+                <button type="button" wire:click="gotoStorePage({{ min($storeLastPage, $storePage + 1) }})" @disabled($storePage === $storeLastPage)>Sau</button>
+            </div>
+        @endif
     </div>
 </x-filament-panels::page>

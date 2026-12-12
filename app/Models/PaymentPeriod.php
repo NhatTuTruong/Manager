@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\CurrencyConverter;
+use App\Services\FinanceMonthService;
 use App\Services\PaymentCommissionAllocator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -33,6 +34,8 @@ class PaymentPeriod extends Model
     protected static function booted(): void
     {
         static::saving(function (PaymentPeriod $period): void {
+            $period->guardClosedMonths();
+
             if ($period->period_month !== null) {
                 $period->period_month = $period->period_month->copy()->startOfMonth()->toDateString();
             }
@@ -43,6 +46,10 @@ class PaymentPeriod extends Model
             $currency = $period->payment?->currency ?? 'USD';
             $period->amount_usd = $matched ?? app(CurrencyConverter::class)
                 ->toUsd((float) $period->amount, $currency);
+        });
+
+        static::deleting(function (PaymentPeriod $period): void {
+            $period->guardClosedMonths();
         });
     }
 
@@ -62,5 +69,17 @@ class PaymentPeriod extends Model
         }
 
         return $query;
+    }
+
+    public function guardClosedMonths(): void
+    {
+        $service = app(FinanceMonthService::class);
+        $service->assertOpen($this->period_month?->format('Y-m'), 'period_month');
+
+        $original = $this->getOriginal('period_month');
+
+        if ($original) {
+            $service->assertOpen(Carbon::parse($original)->format('Y-m'), 'period_month');
+        }
     }
 }
